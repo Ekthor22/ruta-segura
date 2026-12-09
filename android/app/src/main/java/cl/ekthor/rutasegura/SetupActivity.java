@@ -24,7 +24,7 @@ public class SetupActivity extends Activity {
     private EditText corrM;
     private CheckBox route;
     private EditText name, pin1, pin2, dur1, dur2, devM, arrM, stayM, confMin, stopMin, checkMin, alertMin;
-    private CheckBox smsStart, smsArrive, batt;
+    private CheckBox smsStart, smsArrive, batt, smsOn;
     private LinearLayout tutorsBox;
     private TextView homeView;
     private JSONArray tutors;
@@ -50,13 +50,15 @@ public class SetupActivity extends Activity {
         root.addView(name);
 
         root.addView(Ui.title(this, "Tutores"));
-        root.addView(Ui.hint(this, "Reciben por SMS tu código de cada salida y tu ubicación (Google Maps y Waze) cuando te desvías. Hasta 5."));
+        root.addView(Ui.hint(this, "Reciben tu código de cada salida y tu ubicación (Google Maps y Waze) cuando te desvías, " +
+                "por WhatsApp y/o SMS. Hasta 5. Toca \"WhatsApp\" en cada tutor para activar el envío automático."));
         tutorsBox = Ui.col(this);
         root.addView(tutorsBox);
         renderTutors();
         root.addView(Ui.btn(this, "＋ Agregar desde contactos", Ui.BLUE, v -> pickContact()));
         root.addView(Ui.btn(this, "＋ Agregar manualmente", Ui.BLUE, v -> addManual()));
-        root.addView(Ui.btn(this, "✉ Enviar SMS de aviso/prueba a tutores", Ui.GREY, v -> testSms()));
+        root.addView(Ui.btn(this, "✉ Enviar aviso/prueba a tutores", Ui.GREY, v -> testSms()));
+        smsOn = check(root, "Enviar también por SMS (si tu teléfono lo permite)", Store.C_SMS_ON);
 
         root.addView(Ui.title(this, "Código personal"));
         root.addView(Ui.hint(this, "4 a 6 dígitos. Solo tú lo sabes. Sirve para confirmar desvíos, cancelar alertas o SOS y terminar el seguimiento. " +
@@ -163,8 +165,11 @@ public class SetupActivity extends Activity {
             JSONObject o = tutors.optJSONObject(k);
             if (o == null) continue;
             LinearLayout row = Ui.row(this);
-            TextView t = Ui.text(this, "👤 " + o.optString("name") + "\n" + o.optString("phone"), 15, false);
+            TextView t = Ui.text(this, "👤 " + o.optString("name") + "\n" + o.optString("phone")
+                    + (Sms.hasWhatsApp(o) ? "\n✔ WhatsApp automático" : "\n✖ WhatsApp sin activar"), 15, false);
             row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+            android.widget.Button wa = Ui.btn(this, "WhatsApp", 0xFF25D366, v -> setupWhatsApp(idx));
+            row.addView(wa, new LinearLayout.LayoutParams(-2, -2));
             android.widget.Button del = Ui.btn(this, "Quitar", Ui.RED, v -> {
                 JSONArray n = new JSONArray();
                 for (int j = 0; j < tutors.length(); j++) if (j != idx) n.put(tutors.opt(j));
@@ -231,14 +236,54 @@ public class SetupActivity extends Activity {
         String n = name.getText().toString().trim();
         if (!n.isEmpty()) Store.put(this, Store.C_NAME, n);
         new AlertDialog.Builder(this).setTitle("Enviar SMS a tus tutores")
-                .setMessage("Se enviará un SMS a " + tutors.length() + " tutor(es) avisando que los agregaste en RutaSegura.")
+                .setMessage("Se enviará un aviso (WhatsApp y/o SMS) a " + tutors.length() + " tutor(es) diciendo que los agregaste en RutaSegura. Revisa el resultado en la Bitácora.")
                 .setPositiveButton("Enviar", (d, w) -> {
                     int k = Sms.sendAll(this, "RutaSegura: " + Store.name(this) + " te agrego como su tutor/a. "
                             + "Cuando salga recibiras su destino y un codigo de verificacion; si se desvia, su ubicacion "
                             + "para abrir en Google Maps o Waze. Si recibes una ALERTA o SOS, llamalo/a de inmediato.");
-                    Store.log(this, "SMS de aviso enviado a " + k + " tutor(es).");
-                    Ui.toast(this, "SMS enviado a " + k + " tutor(es).");
+                    Store.log(this, "Aviso de prueba lanzado a " + k + " tutor(es).");
+                    Ui.toast(this, "Aviso enviado a " + k + " tutor(es). Revisa la Bitácora en unos segundos.");
                 })
+                .setNegativeButton("Cancelar", null).show();
+    }
+
+    /** Activa el WhatsApp automático (CallMeBot) de un tutor. */
+    private void setupWhatsApp(int idx) {
+        JSONObject o = tutors.optJSONObject(idx);
+        if (o == null) return;
+        String phone = Sms.cleanPhone(o.optString("phone"));
+        LinearLayout box = Ui.col(this);
+        int p = Ui.dp(this, 20);
+        box.setPadding(p, Ui.dp(this, 8), p, 0);
+        box.addView(Ui.text(this,
+                "Se hace UNA vez desde el WhatsApp de " + o.optString("name") + " (" + phone + "):\n\n" +
+                "1. Agregar a sus contactos el número " + Sms.CALLMEBOT_PHONE + " (CallMeBot).\n" +
+                "2. Enviarle por WhatsApp este mensaje exacto:\n   " + Sms.CALLMEBOT_MSG + "\n" +
+                "3. El bot le responde con su APIKEY (un número). Si no llega en 2 min, reintentar en 24 h.\n" +
+                "4. Pegar ese número aquí.\n\nServicio gratuito de uso personal; necesita internet en tu teléfono.", 14, false));
+        EditText key = Ui.edit(this, "APIKEY de CallMeBot", InputType.TYPE_CLASS_NUMBER);
+        key.setText(o.optString("wa"));
+        box.addView(key);
+        new AlertDialog.Builder(this).setTitle("WhatsApp de " + o.optString("name"))
+                .setView(box)
+                .setPositiveButton("Guardar y probar", (d, w) -> {
+                    String k = key.getText().toString().trim();
+                    try { o.put("wa", k); } catch (Exception ignored) {}
+                    Store.saveTutors(this, tutors);
+                    renderTutors();
+                    if (k.isEmpty()) return;
+                    Ui.toast(this, "Enviando WhatsApp de prueba…");
+                    String n = name.getText().toString().trim();
+                    new Thread(() -> {
+                        String err = Sms.sendWhatsApp(phone, k, "✅ RutaSegura: " + (n.isEmpty() ? "tu contacto" : n)
+                                + " activó los avisos por WhatsApp. Si se desvía de su ruta recibirás aquí su ubicación (Google Maps y Waze).");
+                        runOnUiThread(() -> {
+                            Store.log(this, err == null ? "WhatsApp de prueba enviado a " + o.optString("name") + "." : "WhatsApp de prueba falló: " + err);
+                            Ui.toast(this, err == null ? "WhatsApp enviado ✓ (puede tardar unos segundos)" : "No se pudo: " + err);
+                        });
+                    }).start();
+                })
+                .setNeutralButton("Ver instrucciones", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Sms.CALLMEBOT_HELP))))
                 .setNegativeButton("Cancelar", null).show();
     }
 
@@ -295,6 +340,7 @@ public class SetupActivity extends Activity {
         Store.putB(this, Store.C_SMS_START, smsStart.isChecked());
         Store.putB(this, Store.C_SMS_ARRIVE, smsArrive.isChecked());
         Store.putB(this, Store.C_BATT, batt.isChecked());
+        Store.putB(this, Store.C_SMS_ON, smsOn.isChecked());
         Store.log(this, "Configuración guardada (" + tutors.length() + " tutor(es)).");
         Ui.toast(this, "Configuración guardada.");
         if (!Perms.all(this)) Perms.next(this);

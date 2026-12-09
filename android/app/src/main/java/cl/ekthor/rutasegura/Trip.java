@@ -176,9 +176,9 @@ final class Trip {
         }
         if (Store.b(c, Store.C_SMS_START, true)) {
             int n = Sms.sendAll(c, m.toString());
-            Store.log(c, "Inicio: " + type + (hasDest ? " → " + destName : "") + ". SMS a " + n + " tutor(es).");
+            Store.log(c, "Inicio: " + type + (hasDest ? " → " + destName : "") + ". Aviso a " + n + " tutor(es).");
         } else {
-            Store.log(c, "Inicio: " + type + (hasDest ? " → " + destName : "") + " (sin SMS de inicio).");
+            Store.log(c, "Inicio: " + type + (hasDest ? " → " + destName : "") + " (sin aviso de inicio).");
         }
         TrackingService.start(c);
     }

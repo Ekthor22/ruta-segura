@@ -35,6 +35,7 @@ final class Store {
     static final String C_SMS_ARRIVE = "c_smsArrive";
     static final String C_BATT = "c_batt";
     static final String C_ROUTE = "c_route";
+    static final String C_SMS_ON = "c_smsOn";
     static final String C_CORR_M = "c_corrM";
     static final String LOG = "log";
 

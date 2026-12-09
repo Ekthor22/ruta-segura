@@ -51,7 +51,15 @@ Solo quien sabe el código puede confirmar, cancelar alertas o terminar el segui
 | 💬 WhatsApp / 📞 Llamar | Compartir ubicación por WhatsApp y llamar a un tutor en un toque. |
 | 📒 Bitácora | Registro de inicios, desvíos, códigos, alertas y SMS, para compartir. |
 
-Los SMS funcionan **sin internet** (solo señal celular) y no necesitan que el tutor tenga la app.
+## Avisos por WhatsApp (automático) y SMS
+
+- **WhatsApp automático** con [CallMeBot](https://www.callmebot.com/blog/free-api-whatsapp-messages/) (gratis, uso personal, necesita internet en el teléfono del usuario).
+  Cada tutor lo activa **una vez**: agrega a sus contactos el número del bot **+34 644 97 54 14**, le envía por WhatsApp
+  `I allow callmebot to send me messages` y recibe su **APIKEY**. En RutaSegura → Configuración → tutor → **WhatsApp**, se pega la key y se envía una prueba.
+- **SMS** (opcional): funciona sin internet. Algunos teléfonos bloquean el envío de SMS desde apps instaladas fuera de Play Store; en ese caso desactívalo y usa solo WhatsApp.
+- Si un envío por WhatsApp falla por falta de internet, se reintenta 4 veces. El resultado de cada envío queda en la **Bitácora**.
+
+El tutor no necesita tener la app.
 Los códigos se guardan cifrados (hash SHA-256), nunca en texto plano.
 
 ## Instalación

@@ -36,7 +36,7 @@ final class Perms {
     }
 
     static boolean location(Context c) { return granted(c, Manifest.permission.ACCESS_FINE_LOCATION); }
-    static boolean sms(Context c) { return granted(c, Manifest.permission.SEND_SMS); }
+    static boolean sms(Context c) { return !Sms.smsOn(c) || granted(c, Manifest.permission.SEND_SMS); }
 
     static boolean notifications(Context c) {
         return Build.VERSION.SDK_INT < 33 || granted(c, Manifest.permission.POST_NOTIFICATIONS);
@@ -70,7 +70,7 @@ final class Perms {
         StringBuilder sb = new StringBuilder();
         if (!location(c)) sb.append("• Ubicación precisa\n");
         if (!background(c)) sb.append("• Ubicación \"Permitir todo el tiempo\"\n");
-        if (!sms(c)) sb.append("• Enviar SMS (para avisar a tus tutores)\n");
+        if (!sms(c)) sb.append("• Enviar SMS (o desactiva SMS y usa solo WhatsApp en Configuración)\n");
         if (!notifications(c)) sb.append("• Notificaciones\n");
         if (!battery(c)) sb.append("• Sin restricción de batería (para que no se cierre)\n");
         if (!fullScreen(c)) sb.append("• Alertas a pantalla completa\n");

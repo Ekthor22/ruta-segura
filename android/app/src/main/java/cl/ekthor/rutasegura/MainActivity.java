@@ -147,7 +147,7 @@ public class MainActivity extends Activity {
         root.addView(sos);
 
         root.addView(Ui.title(this, "Herramientas"));
-        root.addView(Ui.btn(this, "📍  Enviar mi ubicación a tutores (SMS)", Ui.BLUE, v -> sendLocationSms()));
+        root.addView(Ui.btn(this, "📍  Enviar mi ubicación a tutores", Ui.BLUE, v -> sendLocationSms()));
         root.addView(Ui.btn(this, "💬  Compartir ubicación por WhatsApp", 0xFF25D366, v -> shareWhatsApp()));
         root.addView(Ui.btn(this, "📞  Llamar a un tutor", Ui.BLUE, v -> callTutor()));
         root.addView(Ui.btn(this, "📒  Bitácora", Ui.GREY, v -> startActivity(new Intent(this, LogActivity.class))));
