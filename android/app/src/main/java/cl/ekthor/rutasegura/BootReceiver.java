@@ -1,0 +1,16 @@
+package cl.ekthor.rutasegura;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+/** Reanuda el seguimiento si el teléfono se reinicia o la app se actualiza durante una salida. */
+public class BootReceiver extends BroadcastReceiver {
+    @Override public void onReceive(Context c, Intent i) {
+        if (!Trip.active(c)) return;
+        String a = i.getAction();
+        if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) Trip.rebooted(c);
+        Notif.channels(c);
+        TrackingService.start(c);
+    }
+}

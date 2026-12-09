@@ -1,0 +1,52 @@
+plugins {
+    id 'com.android.application'
+}
+
+def vCode = (project.findProperty('vc') ?: '1').toString().toInteger()
+def vName = (project.findProperty('vn') ?: '1.0.0').toString()
+
+android {
+    namespace 'cl.ekthor.rutasegura'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'cl.ekthor.rutasegura'
+        minSdk 26
+        targetSdk 34
+        versionCode vCode
+        versionName vName
+    }
+
+    // La llave de firma NO está en el repositorio: el workflow la entrega por variables de entorno.
+    def ksFile = System.getenv('KS_FILE')
+    signingConfigs {
+        firma {
+            if (ksFile) {
+                storeFile file(ksFile)
+                storeType 'pkcs12'
+                storePassword System.getenv('KS_PASS')
+                keyAlias 'rutasegura'
+                keyPassword System.getenv('KS_PASS')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig ksFile ? signingConfigs.firma : signingConfigs.debug
+        }
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Sin dependencias externas: solo la API de Android.

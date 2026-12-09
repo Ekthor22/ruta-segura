@@ -1,0 +1,101 @@
+# RutaSegura 🛡️📍
+
+App Android para **volver seguro a casa** o ir a una fiesta, una comida o una juntada con amigos.
+El usuario activa el seguimiento al salir; la app vigila su ruta **en segundo plano** y, si se desvía,
+**le pide su código** y **envía su ubicación por SMS a sus tutores** (familiar, pareja o amigos),
+con links que se abren en **Google Maps** y **Waze**.
+
+**Descarga directa del APK (siempre la última versión):**
+https://github.com/Ekthor22/ruta-segura/releases/latest/download/RutaSegura.apk
+
+---
+
+## Cómo funciona
+
+1. **Configuración (una vez):** nombre, tutores (desde contactos o a mano, hasta 5), **código personal**,
+   **código de coacción** (opcional), ubicación de **Casa** y lugares frecuentes.
+2. **Iniciar salida:** elige el tipo (volver a casa, fiesta, comida, amigos, cita, trabajo, taxi/app, otro),
+   el destino, la hora estimada de llegada y el **código de la salida**.
+   Los tutores reciben un SMS con el destino y el código de verificación.
+3. **En camino (modo RUTA):** la app mide tu avance hacia el destino. Se considera **desvío** si:
+   - te alejas del destino más de *N* metros respecto de tu punto más cercano (por defecto 400 m);
+   - te quedas detenido demasiado tiempo (por defecto 20 min);
+   - no llegas a la hora estimada (+15 min);
+   - desactivas la ubicación del teléfono.
+4. **En el lugar (modo PERMANENCIA):** al llegar a la fiesta, comida, etc., la app avisa a los tutores
+   y vigila que no **salgas del lugar** sin confirmar.
+5. **Cada desvío:**
+   - los tutores reciben **de inmediato** un SMS con tu ubicación (Google Maps + Waze, precisión, hora, batería);
+   - tu teléfono suena y muestra a **pantalla completa** (incluso bloqueado) la petición del código;
+   - **código correcto** → los tutores reciben "confirmó que está bien" y eliges: seguir, ir a casa, nuevo destino o terminar;
+   - **sin código en 3 min** o **3 códigos incorrectos** → **ALERTA**: se reenvía tu ubicación cada 3 min hasta que confirmes.
+6. **Llegada a casa:** aviso automático "llegó bien" y el seguimiento termina solo.
+
+Solo quien sabe el código puede confirmar, cancelar alertas o terminar el seguimiento.
+
+## Funciones de seguridad
+
+| Función | Qué hace |
+|---|---|
+| 🔐 Código por salida | El usuario lo ingresa en cada desvío; los tutores lo reciben al inicio para verificarlo si llaman. |
+| 🕵️ Código de coacción | Si alguien te obliga, ingresas este: la pantalla muestra "todo bien" (o "terminado"), pero los tutores reciben una **EMERGENCIA SILENCIOSA** y tu ubicación sigue enviándose en secreto. |
+| 🆘 SOS | Botón (mantener presionado) y acción en la notificación. Envía tu ubicación cada 3 min hasta cancelarlo con tu código. |
+| 🏠 Voy a casa | Un toque arma la salida a casa. |
+| 🔗 Destino desde Maps/Waze | En Google Maps o Waze toca **Compartir → RutaSegura**, o pega el link (incluye links cortos `maps.app.goo.gl`). |
+| ⏰ Recordatorio de regreso | Te avisa a la hora que elijas para volver a casa. |
+| 🔋 Batería baja | Al bajar de 15 % envía tu última ubicación a los tutores. |
+| 📴 Apagado / reinicio | Si el teléfono se apaga envía la última ubicación; si se reinicia, el seguimiento se reanuda solo y avisa. |
+| 📍 Reporte periódico | Opcional: tu ubicación cada X minutos aunque no haya desvío. |
+| 💬 WhatsApp / 📞 Llamar | Compartir ubicación por WhatsApp y llamar a un tutor en un toque. |
+| 📒 Bitácora | Registro de inicios, desvíos, códigos, alertas y SMS, para compartir. |
+
+Los SMS funcionan **sin internet** (solo señal celular) y no necesitan que el tutor tenga la app.
+Los códigos se guardan cifrados (hash SHA-256), nunca en texto plano.
+
+## Instalación
+
+1. Descarga el APK desde el link de arriba y ábrelo en el teléfono (permite "Instalar apps desconocidas").
+2. Al abrir: configura nombre, tutores, código y casa, y concede los permisos:
+   - Ubicación → **Permitir todo el tiempo**
+   - SMS y notificaciones
+   - Batería → **Sin restricciones**
+   - Alertas a pantalla completa (Android 14+)
+3. **Samsung:** Ajustes › Batería › Límites de uso en segundo plano › quita RutaSegura de "Apps en suspensión".
+4. Usa **"Enviar SMS de aviso/prueba a tutores"** para que sepan que los agregaste.
+
+Requiere Android 8.0 o superior. Cada SMS lo cobra tu plan móvil.
+
+## Compilación
+
+Cada `push` a `main` compila el APK con GitHub Actions (`.github/workflows/apk.yml`) y lo publica en **Releases**.
+La firma es estable (secreto `ANDROID_KEYSTORE_B64` / `ANDROID_KEYSTORE_PASS`, o la caché de Actions), así las
+actualizaciones se instalan encima sin perder la configuración. Si la compilación falla, el log queda en la rama `ci-log`.
+
+Proyecto Java puro, **sin librerías externas** (solo la API de Android): `android/app/src/main/java/cl/ekthor/rutasegura/`
+
+| Archivo | Rol |
+|---|---|
+| `Trip.java` | Lógica: desvíos, llegada, código, alertas, SOS, coacción |
+| `TrackingService.java` | Servicio en primer plano (GPS en segundo plano, revisión cada 20 s) |
+| `Sms.java` | Envío de SMS a tutores |
+| `Geo.java` | Distancias, links Maps/Waze, lectura de links y coordenadas |
+| `MainActivity` / `TripActivity` / `VerifyActivity` / `SetupActivity` / `LogActivity` | Pantallas |
+
+## Limitaciones conocidas
+
+- La app **no conoce la ruta por calles**: detecta el desvío porque te alejas del destino, te detienes o no llegas a tiempo. En caminos que dan mucha vuelta, sube los metros de desvío.
+- Si el teléfono se apaga de golpe o se queda sin batería, el último aviso es el de batería baja/apagado. Para cubrir eso hace falta un servidor (ver mejoras).
+- Algunos fabricantes cierran apps en segundo plano aunque tengan permisos: revisa los ajustes de batería.
+
+## Mejoras propuestas (siguientes versiones)
+
+1. **Servidor "hombre muerto"** (Firebase/Supabase): el teléfono envía su ubicación cada minuto; si deja de reportar, el servidor alerta a los tutores aunque el teléfono esté apagado o sin batería.
+2. **App/página para el tutor** con mapa en vivo, recorrido completo y botón "pedir confirmación".
+3. **Ruta real por calles** (Google Directions / OSRM) para detectar desvíos de la ruta y no solo del destino.
+4. **WhatsApp o Telegram automático** (WhatsApp Business API o bot de Telegram) además del SMS.
+5. **Grabación de audio** y fotos automáticas al activar SOS o coacción.
+6. **SOS con botones físicos** (5 veces encendido o volumen) y desde reloj inteligente.
+7. **Datos del vehículo**: patente/foto del taxi o app de transporte, enviados a los tutores al iniciar.
+8. **Zonas de riesgo** y horarios: aviso al pasar por lugares que el tutor marque.
+9. **Detección de caída o choque** con el acelerómetro.
+10. **Llamada automática** al tutor o al 133 si la alerta no se cancela en X minutos.
