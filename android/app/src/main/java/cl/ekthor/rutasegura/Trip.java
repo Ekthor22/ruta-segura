@@ -31,7 +31,7 @@ final class Trip {
             MLAT = "t_mlat", MLNG = "t_mlng", MTIME = "t_mtime", STATE = "t_state", DEADLINE = "t_deadline",
             REASON = "t_reason", ATTEMPTS = "t_attempts", SILENT = "t_silent", HIDDEN = "t_hidden", SOS = "t_sos",
             DEVS = "t_devs", LAST_CHECKIN = "t_lastCheckin", LAST_ALERT = "t_lastAlert", LOW_BAT = "t_lowBat",
-            NO_GPS = "t_noGps", LOC_OFF = "t_locOff";
+            NO_GPS = "t_noGps", LOC_OFF = "t_locOff", ETA_AUTO = "t_etaAuto";
 
     // ---- Consultas ----
     static boolean active(Context c) { return Store.b(c, ACTIVE, false); }
@@ -115,6 +115,10 @@ final class Trip {
         float d = distToDest(c);
         if (d >= 0) sb.append(" · ").append(Geo.fmt(d));
         sb.append(" · ").append(PERM.equals(mode(c)) ? "en el lugar" : RUTA.equals(mode(c)) ? "en camino" : "libre");
+        if (RUTA.equals(mode(c)) && Route.has(c)) {
+            float off = Store.f(c, Route.OFF_D, -1f);
+            sb.append(off >= 0 && off > Route.corridor(c) ? " · FUERA DE RUTA" : " · en ruta");
+        }
         String st = visibleState(c);
         if (VERIFY.equals(st)) sb.append(" · ESPERANDO TU CÓDIGO");
         if (ALERT.equals(st)) sb.append(" · ALERTA ENVIADA");
@@ -123,7 +127,8 @@ final class Trip {
 
     // ---- Inicio ----
     static void start(Context c, String type, String destName, boolean hasDest, double lat, double lng,
-                      boolean isHome, boolean stay, long eta, long returnAt, String code) {
+                      boolean isHome, boolean stay, long eta, long returnAt, String code,
+                      String profile, boolean etaAuto) {
         Store.clearPrefix(c, "t_");
         long now = System.currentTimeMillis();
         android.content.SharedPreferences.Editor e = Store.sp(c).edit();
@@ -143,6 +148,8 @@ final class Trip {
                 .putLong(MTIME, now)
                 .putString(STATE, NORMAL)
                 .putLong(LAST_CHECKIN, now)
+                .putString(Route.PROFILE, profile == null ? Route.CAR : profile)
+                .putBoolean(ETA_AUTO, etaAuto && !stay)
                 .commit();
 
         String name = Store.name(c);
@@ -151,13 +158,22 @@ final class Trip {
             if (stay) m.append(". Esta en ").append(destName).append(" (").append(type).append("); te avisaremos si sale del lugar.");
             else m.append(" (").append(type).append(") hacia ").append(destName).append(".");
             if (eta > 0) m.append(" Llegada aprox. ").append(Ui.hhmm(eta)).append(".");
+            if (!stay) m.append(" Va ").append(Route.label(profile)).append(".");
         } else {
             m.append(".");
         }
         if (code != null && !code.isEmpty()) m.append("\nCodigo de verificacion de esta salida: ").append(code)
                 .append(" (pideselo si lo llamas para confirmar que es el/ella).");
         m.append("\nSi se desvia recibiras su ubicacion para abrir en Google Maps o Waze.");
-        if (hasDest) m.append("\nDestino: ").append(Geo.maps(lat, lng));
+        if (hasDest) {
+            Location from = Geo.lastKnown(c);
+            if (!stay && from != null && now - from.getTime() < 10 * 60000L) {
+                m.append("\nRuta esperada: ").append(Geo.mapsRoute(from.getLatitude(), from.getLongitude(), lat, lng,
+                        Route.travelMode(profile)));
+            } else {
+                m.append("\nDestino: ").append(Geo.maps(lat, lng));
+            }
+        }
         if (Store.b(c, Store.C_SMS_START, true)) {
             int n = Sms.sendAll(c, m.toString());
             Store.log(c, "Inicio: " + type + (hasDest ? " → " + destName : "") + ". SMS a " + n + " tutor(es).");
@@ -195,11 +211,28 @@ final class Trip {
         String mode = mode(c);
         if (RUTA.equals(mode)) {
             if (d <= arrM(c)) { arrive(c); return; }
-            float min = Store.f(c, MIN_DIST, -1f);
-            if (min < 0 || d < min) {
-                Store.putF(c, MIN_DIST, d);
-            } else if (d - min > devM(c) + acc) {
-                triggerVerify(c, "se aleja de " + dest(c) + " (" + Geo.fmt(d - min) + " mas lejos que su punto mas cercano)");
+            if (Route.has(c)) {
+                // Ruta por calles: vigilar el corredor (2 lecturas seguidas fuera, para evitar saltos del GPS)
+                float off = Route.distTo(c, lat, lng);
+                Store.putF(c, Route.OFF_D, off);
+                if (off >= 0 && off > Route.corridor(c) + acc) {
+                    int n = Store.i(c, Route.OFF, 0) + 1;
+                    Store.putI(c, Route.OFF, n);
+                    if (n >= 2) {
+                        Store.putI(c, Route.OFF, 0);
+                        triggerVerify(c, "se salio de la ruta trazada hacia " + dest(c) + " (esta a " + Geo.fmt(off) + " de la ruta)");
+                    }
+                } else {
+                    Store.putI(c, Route.OFF, 0);
+                }
+            } else {
+                Route.recalcAsync(c);
+                float min = Store.f(c, MIN_DIST, -1f);
+                if (min < 0 || d < min) {
+                    Store.putF(c, MIN_DIST, d);
+                } else if (d - min > devM(c) + acc) {
+                    triggerVerify(c, "se aleja de " + dest(c) + " (" + Geo.fmt(d - min) + " mas lejos que su punto mas cercano)");
+                }
             }
         } else if (PERM.equals(mode)) {
             if (d > stayM(c) + Math.max(acc, 30f)) {
@@ -247,6 +280,8 @@ final class Trip {
             Sms.sendAll(c, "RutaSegura " + head + locBlock(c));
             Store.log(c, "Ubicación de alerta reenviada a tutores.");
         }
+
+        if (RUTA.equals(mode) && hasDest(c) && !Route.has(c)) Route.recalcAsync(c);
 
         if (NORMAL.equals(st) && RUTA.equals(mode) && hasDest(c)) {
             int stop = stopMin(c);
@@ -397,6 +432,8 @@ final class Trip {
             // Si salió del lugar y confirmó, ahora va "en camino" de vuelta al lugar hasta que elija otro destino
             if (PERM.equals(mode(c)) && VERIFY.equals(st)) e.putString(MODE, RUTA);
             e.commit();
+            // Tras confirmar, la ruta se vuelve a trazar desde donde está ahora
+            if (VERIFY.equals(st) || ALERT.equals(st)) Route.reset(c);
             if (active(c)) {
                 if (VERIFY.equals(st)) {
                     Sms.sendAll(c, "RutaSegura: " + name + " confirmo con su codigo que esta bien (" + reason + ").");
@@ -444,7 +481,9 @@ final class Trip {
         Store.sp(c).edit().putString(DEST, name).putBoolean(HAS_DEST, true)
                 .putLong(DLAT, Double.doubleToRawLongBits(lat)).putLong(DLNG, Double.doubleToRawLongBits(lng))
                 .putBoolean(IS_HOME, isHome).putString(MODE, RUTA).putFloat(MIN_DIST, -1f)
-                .putLong(MTIME, System.currentTimeMillis()).putLong(ETA, 0).putBoolean(ETA_WARNED, false).commit();
+                .putLong(MTIME, System.currentTimeMillis()).putLong(ETA, 0).putBoolean(ETA_WARNED, false)
+                .putBoolean(ETA_AUTO, true).commit();
+        Route.reset(c);
         Sms.sendAll(c, "RutaSegura: " + Store.name(c) + " cambio su destino a " + name + "." + locBlock(c));
         Store.log(c, "Nuevo destino: " + name);
         Notif.updateOngoing(c);

@@ -181,6 +181,18 @@ public class MainActivity extends Activity {
         if (d >= 0) sb.append("Distancia al destino: ").append(Geo.fmt(d)).append("\n");
         long eta = Store.l(this, Trip.ETA, 0);
         if (eta > 0 && Trip.RUTA.equals(Trip.mode(this))) sb.append("Llegada estimada: ").append(Ui.hhmm(eta)).append("\n");
+        if (Trip.RUTA.equals(Trip.mode(this)) && Trip.hasDest(this)) {
+            if (Route.has(this)) {
+                sb.append("Ruta por calles ").append(Route.label(Route.profile(this))).append(": ")
+                        .append(Geo.fmt(Store.f(this, Route.DIST, 0))).append(", ~")
+                        .append(Math.round(Store.f(this, Route.DUR, 0) / 60f)).append(" min\n");
+                float off = Store.f(this, Route.OFF_D, -1f);
+                if (off >= 0) sb.append(off <= Route.corridor(this) ? "✔ En la ruta" : "⚠ Fuera de la ruta").append(" (a ")
+                        .append(Geo.fmt(off)).append(", corredor ±").append(Route.corridor(this)).append(" m)\n");
+            } else if (Route.enabled(this)) {
+                sb.append("Ruta por calles: trazando… (sin internet se vigila la distancia al destino)\n");
+            }
+        }
         long fix = Store.l(this, Trip.FIX, 0);
         sb.append("Última ubicación: ").append(fix > 0 ? Ui.hhmmss(fix) + " (±" + Math.round(Store.f(this, Trip.ACC, 0)) + " m)" : "buscando GPS…").append("\n");
         sb.append("Desvíos en esta salida: ").append(Store.i(this, Trip.DEVS, 0)).append("\n");

@@ -40,6 +40,12 @@ final class Geo {
         return "https://waze.com/ul?ll=" + coord(lat) + "," + coord(lng) + "&navigate=yes";
     }
 
+    /** Link de Google Maps con la ruta de origen a destino (para que el tutor vea el camino esperado). */
+    static String mapsRoute(double oLat, double oLng, double dLat, double dLng, String travelMode) {
+        return "https://www.google.com/maps/dir/?api=1&origin=" + coord(oLat) + "," + coord(oLng)
+                + "&destination=" + coord(dLat) + "," + coord(dLng) + "&travelmode=" + travelMode;
+    }
+
     static String fmt(float m) {
         if (m < 1000) return Math.round(m) + " m";
         return String.format(Locale.US, "%.1f km", m / 1000f);

@@ -21,15 +21,17 @@ public class TripActivity extends Activity {
 
     private static final String[] TYPES = {"Volver a casa", "Fiesta", "Salida a comer", "Juntada con amigos",
             "Cita", "Trabajo / reunión", "Viaje en taxi o app", "Otro"};
-    private static final int[] ETA_MIN = {0, 15, 30, 45, 60, 90, 120, 180, 240};
-    private static final String[] ETA_LBL = {"Sin hora estimada", "15 min", "30 min", "45 min", "1 hora", "1 h 30 min", "2 horas", "3 horas", "4 horas"};
+    private static final int[] ETA_MIN = {-1, 0, 15, 30, 45, 60, 90, 120, 180, 240};
+    private static final String[] ETA_LBL = {"Automática según la ruta (recomendado)", "Sin hora estimada", "15 min", "30 min", "45 min", "1 hora", "1 h 30 min", "2 horas", "3 horas", "4 horas"};
     private static final int[] RET_H = {0, 1, 2, 3, 4, 5, 6, 8};
     private static final String[] RET_LBL = {"Sin recordatorio", "En 1 hora", "En 2 horas", "En 3 horas", "En 4 horas", "En 5 horas", "En 6 horas", "En 8 horas"};
 
     private RadioGroup types;
     private TextView destView;
     private CheckBox stayBox;
-    private Spinner etaSp, retSp;
+    private Spinner etaSp, retSp, howSp;
+    private static final String[] HOW_LBL = {"Auto / taxi / app de transporte", "A pie", "Bicicleta", "Micro / bus"};
+    private static final String[] HOW_PROF = {Route.CAR, Route.FOOT, Route.BIKE, Route.BUS};
     private EditText code1, code2;
 
     private String dName;
@@ -100,13 +102,22 @@ public class TripActivity extends Activity {
         root.addView(Ui.btn(this, "⭐  Guardar destino como frecuente", Ui.GREY, v -> savePlace()));
         root.addView(Ui.hint(this, "Tip: en Google Maps o Waze toca \"Compartir\" y elige RutaSegura."));
 
+        root.addView(Ui.title(this, "¿Cómo vas?"));
+        howSp = spinner(HOW_LBL);
+        root.addView(howSp);
+        root.addView(Ui.hint(this, Route.enabled(this)
+                ? "Se traza la ruta por calles (OpenStreetMap). Si te sales de ella más de " + Store.i(this, Store.C_CORR_M, 150)
+                  + " m, se te pide el código. En micro/bus el margen es el doble."
+                : "Ruta por calles desactivada en Configuración: se vigila la distancia al destino."));
+
         stayBox = new CheckBox(this);
         stayBox.setText("Ya estoy en el lugar: avisar si salgo de aquí");
         stayBox.setTextSize(15);
         root.addView(stayBox);
 
         root.addView(Ui.title(this, "3. Horarios"));
-        root.addView(Ui.text(this, "¿En cuánto llegas? (si no llegas a esa hora + 15 min, se te pide el código)", 14, false));
+        root.addView(Ui.text(this, "¿En cuánto llegas? (si no llegas a esa hora + 15 min, se te pide el código). " +
+                "La automática usa el tiempo de la ruta + 30 % + 10 min.", 14, false));
         etaSp = spinner(ETA_LBL);
         root.addView(etaSp);
         root.addView(Ui.text(this, "Recordarme volver a casa:", 14, false));
@@ -129,7 +140,7 @@ public class TripActivity extends Activity {
         }));
 
         TextView sum = Ui.hint(this, "\nAl activar: tus tutores reciben un SMS con tu destino y el código. " +
-                "Si te alejas del destino, te detienes mucho rato, sales del lugar, apagas la ubicación o no llegas a tiempo, " +
+                "Si te sales de la ruta, te alejas del destino, te detienes mucho rato, sales del lugar, apagas la ubicación o no llegas a tiempo, " +
                 "se les envía tu ubicación (Google Maps y Waze) y se te pide el código. Si no lo ingresas en " +
                 Trip.confMin(this) + " min, se activa la alerta.");
         root.addView(sum);
@@ -188,12 +199,14 @@ public class TripActivity extends Activity {
         int etaM = ETA_MIN[Math.max(0, etaSp.getSelectedItemPosition())];
         int retH = RET_H[Math.max(0, retSp.getSelectedItemPosition())];
         long now = System.currentTimeMillis();
+        boolean etaAuto = etaM < 0;
         long eta = (!stay && etaM > 0) ? now + etaM * 60000L : 0;
+        String profile = HOW_PROF[Math.max(0, howSp.getSelectedItemPosition())];
         long ret = retH > 0 ? now + retH * 3600000L : 0;
         String type = TYPES[t];
         String missing = Perms.missing(this);
         Runnable go = () -> {
-            Trip.start(this, type, dName, true, dLat, dLng, dIsHome, stay, eta, ret, c1);
+            Trip.start(this, type, dName, true, dLat, dLng, dIsHome, stay, eta, ret, c1, profile, etaAuto);
             Ui.toast(this, "Seguimiento activo. Tus tutores fueron avisados.");
             finish();
         };

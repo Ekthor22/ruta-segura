@@ -21,6 +21,8 @@ public class SetupActivity extends Activity {
 
     private static final int REQ_CONTACT = 7;
 
+    private EditText corrM;
+    private CheckBox route;
     private EditText name, pin1, pin2, dur1, dur2, devM, arrM, stayM, confMin, stopMin, checkMin, alertMin;
     private CheckBox smsStart, smsArrive, batt;
     private LinearLayout tutorsBox;
@@ -97,8 +99,12 @@ public class SetupActivity extends Activity {
         root.addView(Ui.btn(this, "🔗 Pegar link de Maps de mi casa", Ui.TEAL, v -> dp.paste()));
         root.addView(Ui.btn(this, "Lugares frecuentes guardados", Ui.GREY, v -> managePlaces()));
 
+        root.addView(Ui.title(this, "Ruta por calles (OSRM)"));
+        route = check(root, "Trazar la ruta por calles al iniciar (OpenStreetMap, gratis; necesita internet al trazarla)", Store.C_ROUTE);
+        corrM = field(root, "Corredor: metros que te puedes salir de la ruta antes de pedir código", Store.C_CORR_M, 150);
+
         root.addView(Ui.title(this, "Sensibilidad"));
-        devM = field(root, "Desvío: metros que te puedes alejar del destino antes de pedir código", Store.C_DEV_M, 400);
+        devM = field(root, "Sin ruta (sin internet): metros que te puedes alejar del destino antes de pedir código", Store.C_DEV_M, 400);
         arrM = field(root, "Llegada: radio (m) para dar por llegado al destino", Store.C_ARR_M, 150);
         stayM = field(root, "En el lugar: radio (m) que puedes moverte sin pedir código", Store.C_STAY_M, 200);
         confMin = field(root, "Minutos para ingresar el código antes de la ALERTA", Store.C_CONF_MIN, 3);
@@ -278,6 +284,8 @@ public class SetupActivity extends Activity {
         if (!p1.isEmpty()) Store.put(this, Store.C_PERSONAL, Store.hash(p1));
         if (!d1.isEmpty()) Store.put(this, Store.C_DURESS, Store.hash(d1));
         Store.putI(this, Store.C_DEV_M, Ui.parseInt(devM, 400, 100, 5000));
+        Store.putI(this, Store.C_CORR_M, Ui.parseInt(corrM, 150, 60, 2000));
+        Store.putB(this, Store.C_ROUTE, route.isChecked());
         Store.putI(this, Store.C_ARR_M, Ui.parseInt(arrM, 150, 40, 1000));
         Store.putI(this, Store.C_STAY_M, Ui.parseInt(stayM, 200, 50, 3000));
         Store.putI(this, Store.C_CONF_MIN, Ui.parseInt(confMin, 3, 1, 30));

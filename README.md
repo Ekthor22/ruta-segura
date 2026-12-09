@@ -16,18 +16,20 @@ https://github.com/Ekthor22/ruta-segura/releases/latest/download/RutaSegura.apk
    **código de coacción** (opcional), ubicación de **Casa** y lugares frecuentes.
 2. **Iniciar salida:** elige el tipo (volver a casa, fiesta, comida, amigos, cita, trabajo, taxi/app, otro),
    el destino, la hora estimada de llegada y el **código de la salida**.
-   Los tutores reciben un SMS con el destino y el código de verificación.
-3. **En camino (modo RUTA):** la app mide tu avance hacia el destino. Se considera **desvío** si:
-   - te alejas del destino más de *N* metros respecto de tu punto más cercano (por defecto 400 m);
+   Los tutores reciben un SMS con el destino, el código de verificación y el link de la **ruta esperada** en Google Maps.
+3. **En camino (modo RUTA):** al iniciar, la app **traza la ruta por calles** con OSRM (OpenStreetMap, gratis y sin clave)
+   según cómo vas: auto/taxi/app, a pie, bicicleta o micro. Se considera **desvío** si:
+   - **te sales de la ruta trazada** más que el corredor (por defecto ±150 m; el doble en micro/bus), en 2 lecturas seguidas de GPS;
+   - si no hay internet para trazar la ruta: te alejas del destino más de *N* metros respecto de tu punto más cercano (400 m);
    - te quedas detenido demasiado tiempo (por defecto 20 min);
-   - no llegas a la hora estimada (+15 min);
+   - no llegas a la hora estimada (+15 min). La hora **automática** usa el tiempo de la ruta + 30 % + 10 min;
    - desactivas la ubicación del teléfono.
 4. **En el lugar (modo PERMANENCIA):** al llegar a la fiesta, comida, etc., la app avisa a los tutores
    y vigila que no **salgas del lugar** sin confirmar.
 5. **Cada desvío:**
    - los tutores reciben **de inmediato** un SMS con tu ubicación (Google Maps + Waze, precisión, hora, batería);
    - tu teléfono suena y muestra a **pantalla completa** (incluso bloqueado) la petición del código;
-   - **código correcto** → los tutores reciben "confirmó que está bien" y eliges: seguir, ir a casa, nuevo destino o terminar;
+   - **código correcto** → los tutores reciben "confirmó que está bien", la ruta se **vuelve a trazar** desde donde estás y eliges: seguir, ir a casa, nuevo destino o terminar;
    - **sin código en 3 min** o **3 códigos incorrectos** → **ALERTA**: se reenvía tu ubicación cada 3 min hasta que confirmes.
 6. **Llegada a casa:** aviso automático "llegó bien" y el seguimiento termina solo.
 
@@ -79,11 +81,14 @@ Proyecto Java puro, **sin librerías externas** (solo la API de Android): `andro
 | `TrackingService.java` | Servicio en primer plano (GPS en segundo plano, revisión cada 20 s) |
 | `Sms.java` | Envío de SMS a tutores |
 | `Geo.java` | Distancias, links Maps/Waze, lectura de links y coordenadas |
+| `Route.java` | Ruta por calles con OSRM (routing.openstreetmap.de), corredor y hora estimada automática |
 | `MainActivity` / `TripActivity` / `VerifyActivity` / `SetupActivity` / `LogActivity` | Pantallas |
 
 ## Limitaciones conocidas
 
-- La app **no conoce la ruta por calles**: detecta el desvío porque te alejas del destino, te detienes o no llegas a tiempo. En caminos que dan mucha vuelta, sube los metros de desvío.
+- La ruta por calles se traza con **internet** al iniciar (o al reconfirmar). Sin conexión se usa la detección por distancia al destino y se reintenta cada 2 min.
+- OSRM traza la ruta más rápida: si tomas otro camino válido se pedirá el código; al confirmarlo, la ruta se recalcula desde ahí. En micro/bus el recorrido puede diferir, por eso el corredor es el doble.
+- Los servidores OSRM públicos son para uso personal y moderado (sin garantía de servicio).
 - Si el teléfono se apaga de golpe o se queda sin batería, el último aviso es el de batería baja/apagado. Para cubrir eso hace falta un servidor (ver mejoras).
 - Algunos fabricantes cierran apps en segundo plano aunque tengan permisos: revisa los ajustes de batería.
 
@@ -91,7 +96,7 @@ Proyecto Java puro, **sin librerías externas** (solo la API de Android): `andro
 
 1. **Servidor "hombre muerto"** (Firebase/Supabase): el teléfono envía su ubicación cada minuto; si deja de reportar, el servidor alerta a los tutores aunque el teléfono esté apagado o sin batería.
 2. **App/página para el tutor** con mapa en vivo, recorrido completo y botón "pedir confirmación".
-3. **Ruta real por calles** (Google Directions / OSRM) para detectar desvíos de la ruta y no solo del destino.
+3. **Ruta de Google Maps** (Routes API, con clave propia) como alternativa a OSRM, y rutas de transporte público reales.
 4. **WhatsApp o Telegram automático** (WhatsApp Business API o bot de Telegram) además del SMS.
 5. **Grabación de audio** y fotos automáticas al activar SOS o coacción.
 6. **SOS con botones físicos** (5 veces encendido o volumen) y desde reloj inteligente.
