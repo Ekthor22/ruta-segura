@@ -51,6 +51,18 @@ Solo quien sabe el código puede confirmar, cancelar alertas o terminar el segui
 | 💬 WhatsApp / 📞 Llamar | Compartir ubicación por WhatsApp y llamar a un tutor en un toque. |
 | 📒 Bitácora | Registro de inicios, desvíos, códigos, alertas y SMS, para compartir. |
 
+## Avisos por Telegram (recomendado)
+
+API oficial y gratuita de Telegram, con un **bot propio** del usuario (no se llena ni depende de terceros):
+
+1. En Configuración → **Abrir BotFather** → enviar `/newbot`, elegir nombre y usuario (terminado en `bot`). BotFather entrega un **token**.
+2. Copiar el mensaje de BotFather → **Pegar token**: la app lo valida y muestra `@tu_bot`.
+3. En cada tutor → **Telegram** → **Invitar por WhatsApp**: el tutor toca el link `t.me/tu_bot?start=…` y luego **Iniciar**. Tocar **Comprobar**: queda registrado y recibe un mensaje de bienvenida.
+
+Cada aviso llega con el texto, los links de Google Maps/Waze y un **pin de ubicación** en el mapa de Telegram.
+Durante una salida, el tutor puede escribir **"ubicación"** al bot y la app le responde al instante con dónde está el usuario.
+No hace falta servidor: la app del teléfono usa la API del bot directamente (necesita internet).
+
 ## Avisos por WhatsApp (automático) y SMS
 
 - **WhatsApp automático** con [CallMeBot](https://www.callmebot.com/blog/free-api-whatsapp-messages/) (gratis, uso personal, necesita internet en el teléfono del usuario).

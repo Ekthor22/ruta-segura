@@ -73,16 +73,20 @@ final class Sms {
         int n = 0;
         boolean sms = smsOn(c);
         List<JSONObject> wa = new ArrayList<>();
+        List<JSONObject> tg = new ArrayList<>();
+        boolean tgOn = Telegram.enabled(c);
         for (int k = 0; k < t.length(); k++) {
             JSONObject o = t.optJSONObject(k);
             if (o == null) continue;
             boolean any = false;
+            if (tgOn && Telegram.has(o)) { tg.add(o); any = true; }
             if (hasWhatsApp(o)) { wa.add(o); any = true; }
             if (sms && sendSms(c, o, msg)) any = true;
             if (any) n++;
         }
+        if (!tg.isEmpty()) Telegram.sendAsync(c, tg, msg);
         if (!wa.isEmpty()) sendWhatsAppAsync(c, wa, msg);
-        if (n == 0) Store.log(c, "⚠ Ningún canal disponible: activa WhatsApp (CallMeBot) para tus tutores en Configuración.");
+        if (n == 0) Store.log(c, "⚠ Ningún canal disponible: activa Telegram para tus tutores en Configuración.");
         return n;
     }
 
@@ -155,7 +159,7 @@ final class Sms {
             }
         }
         Store.log(c, "SMS a " + o.optString("name") + " no salió (" + lastErr + "). " +
-                (hasWhatsApp(o) ? "Se usa WhatsApp." : "Activa WhatsApp para este tutor."));
+                (Telegram.has(o) || hasWhatsApp(o) ? "Se usa Telegram/WhatsApp." : "Activa Telegram para este tutor."));
         return false;
     }
 

@@ -37,6 +37,9 @@ final class Store {
     static final String C_ROUTE = "c_route";
     static final String C_SMS_ON = "c_smsOn";
     static final String C_BOT = "c_botPhone";
+    static final String C_TG_TOKEN = "c_tgToken";
+    static final String C_TG_USER = "c_tgUser";
+    static final String C_TG_OFFSET = "c_tgOffset";
     static final String C_CORR_M = "c_corrM";
     static final String LOG = "log";
 
