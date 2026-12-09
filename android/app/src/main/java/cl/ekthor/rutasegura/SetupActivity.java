@@ -256,7 +256,16 @@ public class SetupActivity extends Activity {
         LinearLayout box = Ui.col(this);
         int p = Ui.dp(this, 20);
         box.setPadding(p, Ui.dp(this, 8), p, 0);
-        box.addView(Ui.text(this, "Paso 1 · Toca el botón: se abre WhatsApp con " + tName +
+        box.addView(Ui.text(this, "Número del bot CallMeBot (si responde \"Bot is full\", copia el número nuevo de callmebot.com):", 13, false));
+        EditText bot = Ui.edit(this, Sms.CALLMEBOT_PHONE, InputType.TYPE_CLASS_PHONE);
+        bot.setText(Sms.botPhone(this));
+        box.addView(bot);
+        bot.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable e) { Store.put(SetupActivity.this, Store.C_BOT, e.toString().trim()); }
+        });
+        box.addView(Ui.text(this, "\nPaso 1 · Toca el botón: se abre WhatsApp con " + tName +
                 " y un mensaje listo con el link de activación. Solo envíalo.", 14, false));
         box.addView(Ui.btn(this, "📨 Invitar a " + tName + " por WhatsApp", 0xFF25D366, v -> inviteTutor(phone, tName)));
         box.addView(Ui.text(this, "\nPaso 2 · " + tName + " toca el link, envía el mensaje al bot y te reenvía la respuesta " +
@@ -298,7 +307,7 @@ public class SetupActivity extends Activity {
     /** Abre el chat de WhatsApp del tutor con la invitación y el link que abre el bot con el mensaje ya escrito. */
     private void inviteTutor(String phone, String tName) {
         String me = name.getText().toString().trim();
-        String botLink = "https://wa.me/" + Sms.CALLMEBOT_PHONE.replaceAll("\\D", "") + "?text=" + Uri.encode(Sms.CALLMEBOT_MSG);
+        String botLink = "https://wa.me/" + Sms.botPhone(this).replaceAll("\\D", "") + "?text=" + Uri.encode(Sms.CALLMEBOT_MSG);
         String text = "Hola " + tName + ", te agregué como tutor/a en RutaSegura" + (me.isEmpty() ? "" : " (" + me + ")") +
                 ": si me desvío de mi ruta te llegará mi ubicación por WhatsApp.\n\n" +
                 "Para activarlo (una sola vez):\n1) Toca este link y envía el mensaje que aparece:\n" + botLink +

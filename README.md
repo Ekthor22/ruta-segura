@@ -55,7 +55,7 @@ Solo quien sabe el código puede confirmar, cancelar alertas o terminar el segui
 
 - **WhatsApp automático** con [CallMeBot](https://www.callmebot.com/blog/free-api-whatsapp-messages/) (gratis, uso personal, necesita internet en el teléfono del usuario).
   Activación en la app (Configuración → tutor → **WhatsApp**):
-  1. **Invitar por WhatsApp**: abre el chat del tutor con un mensaje listo que trae el link del bot (`wa.me/34644975414` con el texto `I allow callmebot to send me messages` ya escrito).
+  1. **Invitar por WhatsApp**: abre el chat del tutor con un mensaje listo que trae el link del bot (`wa.me/34610398497` con el texto `I allow callmebot to send me messages` ya escrito).
   2. El tutor toca el link, envía el mensaje y te reenvía la respuesta del bot ("…Your APIKEY is 123456").
   3. Copias ese mensaje y tocas **Pegar**: la app extrae la APIKEY sola y envía un WhatsApp de prueba.
 - **SMS** (opcional): funciona sin internet. Algunos teléfonos bloquean el envío de SMS desde apps instaladas fuera de Play Store; en ese caso desactívalo y usa solo WhatsApp.

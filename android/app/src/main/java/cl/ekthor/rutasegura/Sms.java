@@ -28,7 +28,13 @@ import java.util.List;
 final class Sms {
     private Sms() {}
 
-    static final String CALLMEBOT_PHONE = "+34 644 97 54 14";
+    /** Número del bot de CallMeBot (cambia cuando se llena; se puede editar en la app). */
+    static final String CALLMEBOT_PHONE = "+34 610 39 84 97";
+
+    static String botPhone(Context c) {
+        String b = Store.s(c, Store.C_BOT, "").trim();
+        return b.isEmpty() ? CALLMEBOT_PHONE : b;
+    }
     static final String CALLMEBOT_MSG = "I allow callmebot to send me messages";
     static final String CALLMEBOT_HELP = "https://www.callmebot.com/blog/free-api-whatsapp-messages/";
 
