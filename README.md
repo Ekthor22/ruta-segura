@@ -54,8 +54,10 @@ Solo quien sabe el código puede confirmar, cancelar alertas o terminar el segui
 ## Avisos por WhatsApp (automático) y SMS
 
 - **WhatsApp automático** con [CallMeBot](https://www.callmebot.com/blog/free-api-whatsapp-messages/) (gratis, uso personal, necesita internet en el teléfono del usuario).
-  Cada tutor lo activa **una vez**: agrega a sus contactos el número del bot **+34 644 97 54 14**, le envía por WhatsApp
-  `I allow callmebot to send me messages` y recibe su **APIKEY**. En RutaSegura → Configuración → tutor → **WhatsApp**, se pega la key y se envía una prueba.
+  Activación en la app (Configuración → tutor → **WhatsApp**):
+  1. **Invitar por WhatsApp**: abre el chat del tutor con un mensaje listo que trae el link del bot (`wa.me/34644975414` con el texto `I allow callmebot to send me messages` ya escrito).
+  2. El tutor toca el link, envía el mensaje y te reenvía la respuesta del bot ("…Your APIKEY is 123456").
+  3. Copias ese mensaje y tocas **Pegar**: la app extrae la APIKEY sola y envía un WhatsApp de prueba.
 - **SMS** (opcional): funciona sin internet. Algunos teléfonos bloquean el envío de SMS desde apps instaladas fuera de Play Store; en ese caso desactívalo y usa solo WhatsApp.
 - Si un envío por WhatsApp falla por falta de internet, se reintenta 4 veces. El resultado de cada envío queda en la **Bitácora**.
 

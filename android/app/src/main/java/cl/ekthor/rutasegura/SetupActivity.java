@@ -247,27 +247,35 @@ public class SetupActivity extends Activity {
                 .setNegativeButton("Cancelar", null).show();
     }
 
-    /** Activa el WhatsApp automático (CallMeBot) de un tutor. */
+    /** Activa el WhatsApp automático (CallMeBot) de un tutor: invitación en un toque + APIKEY desde el portapapeles. */
     private void setupWhatsApp(int idx) {
         JSONObject o = tutors.optJSONObject(idx);
         if (o == null) return;
         String phone = Sms.cleanPhone(o.optString("phone"));
+        String tName = o.optString("name");
         LinearLayout box = Ui.col(this);
         int p = Ui.dp(this, 20);
         box.setPadding(p, Ui.dp(this, 8), p, 0);
-        box.addView(Ui.text(this,
-                "Se hace UNA vez desde el WhatsApp de " + o.optString("name") + " (" + phone + "):\n\n" +
-                "1. Agregar a sus contactos el número " + Sms.CALLMEBOT_PHONE + " (CallMeBot).\n" +
-                "2. Enviarle por WhatsApp este mensaje exacto:\n   " + Sms.CALLMEBOT_MSG + "\n" +
-                "3. El bot le responde con su APIKEY (un número). Si no llega en 2 min, reintentar en 24 h.\n" +
-                "4. Pegar ese número aquí.\n\nServicio gratuito de uso personal; necesita internet en tu teléfono.", 14, false));
-        EditText key = Ui.edit(this, "APIKEY de CallMeBot", InputType.TYPE_CLASS_NUMBER);
+        box.addView(Ui.text(this, "Paso 1 · Toca el botón: se abre WhatsApp con " + tName +
+                " y un mensaje listo con el link de activación. Solo envíalo.", 14, false));
+        box.addView(Ui.btn(this, "📨 Invitar a " + tName + " por WhatsApp", 0xFF25D366, v -> inviteTutor(phone, tName)));
+        box.addView(Ui.text(this, "\nPaso 2 · " + tName + " toca el link, envía el mensaje al bot y te reenvía la respuesta " +
+                "(\"…Your APIKEY is 123456\"). Copia ese mensaje y toca Pegar.", 14, false));
+        EditText key = Ui.edit(this, "APIKEY", InputType.TYPE_CLASS_NUMBER);
         key.setText(o.optString("wa"));
+        if (key.getText().length() == 0) {
+            String fromClip = apikeyFromClipboard();
+            if (fromClip != null) key.setText(fromClip);
+        }
         box.addView(key);
-        new AlertDialog.Builder(this).setTitle("WhatsApp de " + o.optString("name"))
+        box.addView(Ui.btn(this, "📋 Pegar APIKEY copiada", Ui.GREY, v -> {
+            String k = apikeyFromClipboard();
+            if (k != null) key.setText(k); else Ui.toast(this, "No encontré una APIKEY en lo copiado.");
+        }));
+        new AlertDialog.Builder(this).setTitle("WhatsApp automático · " + tName)
                 .setView(box)
                 .setPositiveButton("Guardar y probar", (d, w) -> {
-                    String k = key.getText().toString().trim();
+                    String k = key.getText().toString().replaceAll("\\D", "");
                     try { o.put("wa", k); } catch (Exception ignored) {}
                     Store.saveTutors(this, tutors);
                     renderTutors();
@@ -278,13 +286,47 @@ public class SetupActivity extends Activity {
                         String err = Sms.sendWhatsApp(phone, k, "✅ RutaSegura: " + (n.isEmpty() ? "tu contacto" : n)
                                 + " activó los avisos por WhatsApp. Si se desvía de su ruta recibirás aquí su ubicación (Google Maps y Waze).");
                         runOnUiThread(() -> {
-                            Store.log(this, err == null ? "WhatsApp de prueba enviado a " + o.optString("name") + "." : "WhatsApp de prueba falló: " + err);
+                            Store.log(this, err == null ? "WhatsApp de prueba enviado a " + tName + "." : "WhatsApp de prueba falló: " + err);
                             Ui.toast(this, err == null ? "WhatsApp enviado ✓ (puede tardar unos segundos)" : "No se pudo: " + err);
                         });
                     }).start();
                 })
-                .setNeutralButton("Ver instrucciones", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Sms.CALLMEBOT_HELP))))
-                .setNegativeButton("Cancelar", null).show();
+                .setNeutralButton("Ayuda", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Sms.CALLMEBOT_HELP))))
+                .setNegativeButton("Cerrar", null).show();
+    }
+
+    /** Abre el chat de WhatsApp del tutor con la invitación y el link que abre el bot con el mensaje ya escrito. */
+    private void inviteTutor(String phone, String tName) {
+        String me = name.getText().toString().trim();
+        String botLink = "https://wa.me/" + Sms.CALLMEBOT_PHONE.replaceAll("\\D", "") + "?text=" + Uri.encode(Sms.CALLMEBOT_MSG);
+        String text = "Hola " + tName + ", te agregué como tutor/a en RutaSegura" + (me.isEmpty() ? "" : " (" + me + ")") +
+                ": si me desvío de mi ruta te llegará mi ubicación por WhatsApp.\n\n" +
+                "Para activarlo (una sola vez):\n1) Toca este link y envía el mensaje que aparece:\n" + botLink +
+                "\n2) El bot te responderá \"API Activated… Your APIKEY is …\". Reenvíame ese mensaje. ¡Gracias!";
+        String digits = phone.replaceAll("\\D", "");
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits + "?text=" + Uri.encode(text)));
+        try {
+            startActivity(i);
+        } catch (Exception e) {
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, text), "Enviar invitación"));
+        }
+    }
+
+    /** Busca la APIKEY en lo copiado ("...Your APIKEY is 123456" o solo el número). */
+    private String apikeyFromClipboard() {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || cm.getPrimaryClip() == null || cm.getPrimaryClip().getItemCount() == 0) return null;
+            CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(this);
+            if (cs == null) return null;
+            String t = cs.toString();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)api\\s*key[^0-9]{0,15}(\\d{4,12})").matcher(t);
+            if (m.find()) return m.group(1);
+            String only = t.trim();
+            if (only.matches("\\d{4,12}")) return only;
+        } catch (Exception ignored) {}
+        return null;
     }
 
     private void managePlaces() {
