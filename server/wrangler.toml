@@ -1,0 +1,13 @@
+name = "rutasegura"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rutasegura"
+database_id = "__DB_ID__"
+
+# Revisa cada minuto si algún teléfono dejó de reportar
+[triggers]
+crons = ["* * * * *"]

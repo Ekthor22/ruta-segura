@@ -1,0 +1,42 @@
+CREATE TABLE IF NOT EXISTS devices (
+  id TEXT PRIMARY KEY,
+  key_hash TEXT NOT NULL,
+  name TEXT,
+  free_used INTEGER NOT NULL DEFAULT 0,
+  created INTEGER NOT NULL,
+  rl_hour INTEGER NOT NULL DEFAULT 0,
+  rl_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS links (
+  code TEXT PRIMARY KEY,
+  device TEXT,
+  chat_id TEXT NOT NULL,
+  tutor_name TEXT,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS links_device ON links(device);
+CREATE TABLE IF NOT EXISTS trips (
+  id TEXT PRIMARY KEY,
+  device TEXT NOT NULL,
+  view TEXT NOT NULL UNIQUE,
+  name TEXT,
+  dest_name TEXT,
+  dlat REAL, dlng REAL,
+  mode TEXT,
+  chats TEXT,
+  phones TEXT,
+  started INTEGER NOT NULL,
+  last_ping INTEGER NOT NULL DEFAULT 0,
+  lat REAL, lng REAL, acc REAL, bat INTEGER,
+  state TEXT, silent INTEGER NOT NULL DEFAULT 0, reason TEXT,
+  ended INTEGER NOT NULL DEFAULT 0,
+  dead_alerted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS trips_active ON trips(ended, last_ping);
+CREATE TABLE IF NOT EXISTS points (
+  trip TEXT NOT NULL,
+  t INTEGER NOT NULL,
+  lat REAL NOT NULL,
+  lng REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS points_trip ON points(trip, t);

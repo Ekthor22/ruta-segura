@@ -13,7 +13,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  server:
+    runs-on: ubuntu-latest
+    outputs:
+      url: ${{ steps.dep.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Desplegar servidor en Cloudflare
+        id: dep
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TWILIO_SID: ${{ secrets.TWILIO_SID }}
+          TWILIO_TOKEN: ${{ secrets.TWILIO_TOKEN }}
+          TWILIO_FROM: ${{ secrets.TWILIO_FROM }}
+        run: bash server/deploy.sh 2>&1 | tee server.log; exit ${PIPESTATUS[0]}
+      - name: Guardar el log del servidor (rama server-log)
+        if: always()
+        shell: bash
+        run: |
+          cp server.log /tmp/server.log 2>/dev/null || echo "sin log" > /tmp/server.log
+          git config user.name "ci"; git config user.email "ci@users.noreply.github.com"
+          git checkout --orphan server-log
+          git rm -rf --cached . > /dev/null
+          cp /tmp/server.log log.txt
+          git add log.txt
+          git commit -m "log del servidor ${{ github.run_number }}"
+          git push -f origin server-log
+
   apk:
+    needs: server
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -72,10 +107,10 @@ jobs:
         run: |
           set -o pipefail
           # APK libre (GitHub, testers: no exige suscripción)
-          gradle -p android assembleRelease -Pplay=false -Pvc=${{ github.run_number }} -Pvn=${{ steps.v.outputs.vn }} --stacktrace 2>&1 | tee build.log
+          gradle -p android assembleRelease -Pplay=false -Pserver=${{ needs.server.outputs.url }} -Pvc=${{ github.run_number }} -Pvn=${{ steps.v.outputs.vn }} --stacktrace 2>&1 | tee build.log
           cp android/app/build/outputs/apk/release/app-release.apk RutaSegura.apk
           # AAB para Google Play (exige suscripción)
-          gradle -p android bundleRelease -Pplay=true -Pvc=${{ github.run_number }} -Pvn=${{ steps.v.outputs.vn }} --stacktrace 2>&1 | tee -a build.log
+          gradle -p android bundleRelease -Pplay=true -Pserver=${{ needs.server.outputs.url }} -Pvc=${{ github.run_number }} -Pvn=${{ steps.v.outputs.vn }} --stacktrace 2>&1 | tee -a build.log
           cp android/app/build/outputs/bundle/release/app-release.aab RutaSegura-GooglePlay.aab
           ls -la RutaSegura.apk RutaSegura-GooglePlay.aab
 
