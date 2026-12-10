@@ -21,6 +21,22 @@ $W d1 execute rutasegura --remote --file=schema.sql || { echo "ERROR creando tab
 echo "== Publicar worker"
 DEP=$($W deploy 2>&1); RC=$?
 echo "$DEP"
+if [ $RC -ne 0 ] && echo "$DEP" | grep -q "workers.dev subdomain"; then
+  echo "== Registrando subdominio workers.dev (una sola vez)"
+  ACC="${CLOUDFLARE_ACCOUNT_ID:-}"
+  if [ -z "$ACC" ]; then ACC=$($W whoami 2>/dev/null | grep -oE '[0-9a-f]{32}' | head -1); fi
+  for SUB in rutasegura rutasegura-cl rutaseguracl rutasegura-app rutasegura-$(echo "$ACC" | cut -c1-6); do
+    R=$(curl -s -X PUT "https://api.cloudflare.com/client/v4/accounts/${ACC}/workers/subdomain" \
+      -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
+      --data "{\"subdomain\":\"${SUB}\"}")
+    echo "$SUB -> $(echo "$R" | grep -oE '"success":(true|false)')"
+    if echo "$R" | grep -q '"success":true'; then break; fi
+    echo "$R" | grep -oE '"message":"[^"]*"' | head -2
+  done
+  sleep 5
+  DEP=$($W deploy 2>&1); RC=$?
+  echo "$DEP"
+fi
 if [ $RC -ne 0 ]; then
   echo "ERROR en deploy. Si dice que falta un subdominio workers.dev: en dash.cloudflare.com > Workers & Pages, elige tu subdominio una vez."
   out "url="; exit 1
