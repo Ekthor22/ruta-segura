@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
 
     /** Solo actualiza la tarjeta de estado; reconstruye la pantalla si cambió el estado. */
     private void refreshOnly() {
-        String key = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this) + "|" + Billing.active(this);
+        String key = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this) + "|" + Billing.active(this) + Billing.freeLeft(this);
         if (!key.equals(lastKey) || card == null) { render(); return; }
         if (Trip.visibleActive(this)) card.setText(statusText());
     }
@@ -84,7 +84,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         root.removeAllViews();
-        lastKey = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this) + "|" + Billing.active(this);
+        lastKey = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this) + "|" + Billing.active(this) + Billing.freeLeft(this);
         TextView t = Ui.text(this, "RutaSegura", 26, true);
         t.setTextColor(Ui.BLUE);
         root.addView(t);
@@ -127,8 +127,11 @@ public class MainActivity extends Activity {
                 startTrip(true);
             }));
             if (Billing.required() && !Billing.active(this)) {
-                TextView s = Ui.text(this, "Para iniciar salidas necesitas la suscripción. El SOS funciona siempre.", 14, false);
-                Ui.card(s, Ui.BG_ORANGE);
+                TextView s = Ui.text(this, Billing.freeStatus(this), 14, false);
+                Ui.card(s, Billing.freeLeft(this) > 0 ? Ui.BG_GREEN : Ui.BG_ORANGE);
+                LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+                sl.topMargin = Ui.dp(this, 8);
+                s.setLayoutParams(sl);
                 root.addView(s);
             }
         } else {

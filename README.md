@@ -82,9 +82,11 @@ La versión de Google Play se cobra por suscripción mensual con el sistema de p
 
 | Fase | Precio | Duración |
 | --- | --- | --- |
-| Prueba gratis (opcional) | $0 | 7 días |
+| Prueba gratis | $0 | 10 salidas desde la descarga (se cuentan en el teléfono) |
 | Bienvenida | $1.000 al mes | 6 meses |
 | Plan normal | $1.990 al mes | Hasta que el usuario cancele |
+
+Las 10 salidas gratis se cuentan en el teléfono; si el usuario borra los datos de la app o la reinstala, el contador vuelve a 10. Para evitarlo hace falta guardar el contador en un servidor.
 
 Reglas de seguridad: la suscripción solo se exige para **iniciar** una salida. Una salida activa nunca se corta, y el **SOS**, confirmar con el código y terminar el seguimiento funcionan siempre, con o sin suscripción.
 
@@ -93,8 +95,7 @@ Reglas de seguridad: la suscripción solo se exige para **iniciar** una salida. 
 1. Crear la suscripción con ID de producto **`rutasegura_premium`**.
 2. Agregar un plan base con ID **`mensual`**: renovación automática, período de 1 mes, precio **$1.990 CLP**. Activarlo.
 3. En ese plan base, agregar una oferta con ID **`bienvenida`**, de elegibilidad "Adquisición de nuevos clientes":
-   - Fase 1 (opcional): prueba gratis de 7 días.
-   - Fase 2: precio introductorio de pagos múltiples, **$1.000 CLP** durante **6** períodos de facturación.
+   - Una sola fase: precio introductorio de pagos múltiples, **$1.000 CLP** durante **6** períodos de facturación (sin prueba gratis de días: la prueba son las 10 salidas gratis de la app).
    - Activarla. Al terminar, la suscripción se renueva sola a $1.990.
 4. Subir `RutaSegura-GooglePlay.aab` (de Releases) a una prueba cerrada y probar la compra con las cuentas de prueba de licencias (Configuración → Pruebas de licencias).
 

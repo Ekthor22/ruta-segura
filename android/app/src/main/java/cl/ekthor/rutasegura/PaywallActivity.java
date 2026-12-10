@@ -24,6 +24,11 @@ public class PaywallActivity extends Activity {
         t.setTextColor(Ui.BLUE);
         root.addView(t);
         root.addView(Ui.text(this, "Sal tranquilo, vuelve acompañado.", 17, false));
+        if (!Billing.active(this)) {
+            TextView fs = Ui.text(this, Billing.freeStatus(this), 15, true);
+            Ui.card(fs, Billing.freeLeft(this) > 0 ? Ui.BG_GREEN : Ui.BG_ORANGE);
+            root.addView(fs);
+        }
 
         TextView inc = Ui.text(this,
                 "Incluye:\n" +
