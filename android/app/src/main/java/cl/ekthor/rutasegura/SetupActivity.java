@@ -27,12 +27,20 @@ public class SetupActivity extends Activity {
     private CheckBox smsStart, smsArrive, batt, smsOn;
     private LinearLayout tutorsBox;
     private TextView homeView, tgStatus;
+    private LinearLayout tgPersonal;
     private JSONArray tutors;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         tutors = Store.tutors(this);
         build();
+        // Consulta al servidor si hay bot central de Telegram y actualiza la pantalla
+        if (Server.enabled()) {
+            Server.bg(() -> {
+                Server.register(this);
+                runOnUiThread(() -> { renderTg(); renderTutors(); });
+            });
+        }
     }
 
     private void build() {
@@ -53,14 +61,17 @@ public class SetupActivity extends Activity {
         tgStatus = Ui.text(this, "", 14, false);
         root.addView(tgStatus);
         renderTg();
-        root.addView(Ui.hint(this, "Una sola vez: 1) Toca \"Abrir BotFather\" en Telegram, envía /newbot, ponle un nombre " +
+        tgPersonal = Ui.col(this);
+        root.addView(tgPersonal);
+        tgPersonal.addView(Ui.hint(this, "Una sola vez: 1) Toca \"Abrir BotFather\" en Telegram, envía /newbot, ponle un nombre " +
                 "(ej: RutaSegura Héctor) y un usuario terminado en bot (ej: rutasegura_hector_bot). 2) BotFather te da un TOKEN: " +
                 "cópialo y toca \"Pegar token\"."));
-        root.addView(Ui.btn(this, "1. Abrir BotFather en Telegram", 0xFF229ED9, v -> {
+        tgPersonal.addView(Ui.btn(this, "1. Abrir BotFather en Telegram", 0xFF229ED9, v -> {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Telegram.BOTFATHER))); }
             catch (Exception e) { Ui.toast(this, "Instala Telegram primero."); }
         }));
-        root.addView(Ui.btn(this, "2. Pegar token del bot", 0xFF229ED9, v -> pasteToken()));
+        tgPersonal.addView(Ui.btn(this, "2. Pegar token del bot", 0xFF229ED9, v -> pasteToken()));
+        renderTg();
 
         root.addView(Ui.title(this, "Tutores"));
         root.addView(Ui.hint(this, "Reciben tu código de cada salida y tu ubicación (Google Maps y Waze) cuando te desvías, " +
@@ -178,7 +189,7 @@ public class SetupActivity extends Activity {
             JSONObject o = tutors.optJSONObject(k);
             if (o == null) continue;
             TextView t = Ui.text(this, "👤 " + o.optString("name") + " · " + o.optString("phone")
-                    + (Telegram.has(o) ? "\n✔ Telegram activo" : "\n✖ Telegram sin activar")
+                    + (Telegram.has(o) || !o.optString("tgc").isEmpty() ? "\n✔ Telegram activo" : "\n✖ Telegram sin activar")
                     + (Sms.hasWhatsApp(o) ? " · ✔ WhatsApp" : ""), 15, false);
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
             tl.topMargin = Ui.dp(this, 10);
@@ -186,8 +197,10 @@ public class SetupActivity extends Activity {
             LinearLayout row = Ui.row(this);
             android.widget.Button tgb = Ui.btn(this, "Telegram", 0xFF229ED9, v -> setupTelegram(idx));
             row.addView(tgb, new LinearLayout.LayoutParams(0, -2, 1f));
-            android.widget.Button wa = Ui.btn(this, "WhatsApp", 0xFF25D366, v -> setupWhatsApp(idx));
-            row.addView(wa, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (!BuildConfig.REQUIRE_SUB) {   // WhatsApp por CallMeBot: solo en la versión de pruebas
+                android.widget.Button wa = Ui.btn(this, "WhatsApp", 0xFF25D366, v -> setupWhatsApp(idx));
+                row.addView(wa, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
             android.widget.Button del = Ui.btn(this, "Quitar", Ui.RED, v -> {
                 JSONArray n = new JSONArray();
                 for (int j = 0; j < tutors.length(); j++) if (j != idx) n.put(tutors.opt(j));
@@ -266,7 +279,14 @@ public class SetupActivity extends Activity {
     }
 
     private void renderTg() {
-        if (Telegram.enabled(this)) {
+        if (tgStatus == null) return;
+        boolean central = Server.centralTelegram(this);
+        if (tgPersonal != null) tgPersonal.setVisibility(central ? android.view.View.GONE : android.view.View.VISIBLE);
+        if (central) {
+            tgStatus.setText("✔ Bot oficial de RutaSegura: @" + Server.bot(this) + "\nNo necesitas crear un bot: "
+                    + "tus tutores solo tocan un link (botón Telegram en cada tutor).");
+            Ui.card(tgStatus, Ui.BG_GREEN);
+        } else if (Telegram.enabled(this)) {
             tgStatus.setText("✔ Bot conectado: @" + Telegram.user(this));
             Ui.card(tgStatus, Ui.BG_GREEN);
         } else {
@@ -317,20 +337,23 @@ public class SetupActivity extends Activity {
 
     /** Invita a un tutor al bot de Telegram y detecta cuando toca "Iniciar". */
     private void setupTelegram(int idx) {
-        if (!Telegram.enabled(this)) { Ui.toast(this, "Primero conecta tu bot de Telegram (arriba)."); return; }
+        final boolean central = Server.centralTelegram(this);
+        if (!central && !Telegram.enabled(this)) { Ui.toast(this, "Primero conecta tu bot de Telegram (arriba)."); return; }
         JSONObject o = tutors.optJSONObject(idx);
         if (o == null) return;
         if (o.optString("tgcode").isEmpty()) { try { o.put("tgcode", Telegram.newCode()); } catch (Exception ignored) {} }
         Store.saveTutors(this, tutors);
         String tName = o.optString("name");
-        String link = Telegram.startLink(this, o.optString("tgcode"));
+        String link = central ? "https://t.me/" + Server.bot(this) + "?start=" + o.optString("tgcode")
+                : Telegram.startLink(this, o.optString("tgcode"));
         String me = name.getText().toString().trim();
         String text = "Hola " + tName + ", te agregué como tutor/a en RutaSegura" + (me.isEmpty() ? "" : " (" + me + ")")
                 + ". Si me desvío de mi ruta te llegará mi ubicación por Telegram.\n\nPara activarlo toca este link y luego \"Iniciar\":\n" + link;
         LinearLayout box = Ui.col(this);
         int p = Ui.dp(this, 20);
         box.setPadding(p, Ui.dp(this, 8), p, 0);
-        box.addView(Ui.text(this, (Telegram.has(o) ? "✔ " + tName + " ya está activo en Telegram.\n\n" : "") +
+        boolean active = central ? !o.optString("tgc").isEmpty() : Telegram.has(o);
+        box.addView(Ui.text(this, (active ? "✔ " + tName + " ya está activo en Telegram.\n\n" : "") +
                 "1) Envía la invitación a " + tName + " (necesita Telegram instalado).\n" +
                 "2) " + tName + " toca el link y luego \"Iniciar\".\n3) Toca \"Comprobar\".", 14, false));
         String digits = Sms.cleanPhone(o.optString("phone")).replaceAll("\\D", "");
@@ -341,8 +364,30 @@ public class SetupActivity extends Activity {
         box.addView(Ui.btn(this, "↗ Compartir invitación por otra app", Ui.GREY, v -> startActivity(Intent.createChooser(
                 new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Enviar invitación"))));
         new AlertDialog.Builder(this).setTitle("Telegram · " + tName).setView(box)
-                .setPositiveButton("Comprobar", (d, w) -> checkTelegram(o.optString("tgcode"), tName))
+                .setPositiveButton("Comprobar", (d, w) -> {
+                    if (central) checkCentral(o.optString("tgcode"), tName);
+                    else checkTelegram(o.optString("tgcode"), tName);
+                })
                 .setNegativeButton("Cerrar", null).show();
+    }
+
+    /** Bot central: pregunta al servidor si el tutor ya tocó "Iniciar". */
+    private void checkCentral(String code, String tName) {
+        Ui.toast(this, "Comprobando…");
+        Server.bg(() -> {
+            String chat = Server.checkLink(this, code);
+            runOnUiThread(() -> {
+                if (chat == null) { Ui.toast(this, tName + " aún no toca \"Iniciar\" en el bot. Intenta en un momento."); return; }
+                for (int k = 0; k < tutors.length(); k++) {
+                    JSONObject t = tutors.optJSONObject(k);
+                    if (t != null && code.equals(t.optString("tgcode"))) { try { t.put("tgc", chat); } catch (Exception ignored) {} }
+                }
+                Store.saveTutors(this, tutors);
+                Store.log(this, "Telegram (bot oficial): " + tName + " quedó registrado/a.");
+                renderTutors();
+                Ui.toast(this, "✔ " + tName + " activo en Telegram. Le llegó un mensaje de bienvenida.");
+            });
+        });
     }
 
     private void checkTelegram(String code, String tName) {

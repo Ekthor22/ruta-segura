@@ -75,15 +75,22 @@ final class Sms {
         List<JSONObject> wa = new ArrayList<>();
         List<JSONObject> tg = new ArrayList<>();
         boolean tgOn = Telegram.enabled(c);
+        boolean srv = Server.enabled();
+        boolean srvSms = srv && Store.b(c, Server.K_SMS, false);
+        List<String> central = new ArrayList<>();
+        List<String> srvPhones = new ArrayList<>();
         for (int k = 0; k < t.length(); k++) {
             JSONObject o = t.optJSONObject(k);
             if (o == null) continue;
             boolean any = false;
-            if (tgOn && Telegram.has(o)) { tg.add(o); any = true; }
-            if (hasWhatsApp(o)) { wa.add(o); any = true; }
+            if (srv && !o.optString("tgc").isEmpty()) { central.add(o.optString("tgc")); any = true; }   // bot central
+            else if (tgOn && Telegram.has(o)) { tg.add(o); any = true; }                                // bot propio
+            if (hasWhatsApp(o) && !BuildConfig.REQUIRE_SUB) { wa.add(o); any = true; }               // CallMeBot: solo versión de pruebas
             if (sms && sendSms(c, o, msg)) any = true;
+            else if (srvSms) { srvPhones.add(cleanPhone(o.optString("phone"))); any = true; }       // SMS desde el servidor
             if (any) n++;
         }
+        if (!central.isEmpty() || !srvPhones.isEmpty()) Server.notifyAsync(c, msg, central, srvPhones);
         if (!tg.isEmpty()) Telegram.sendAsync(c, tg, msg);
         if (!wa.isEmpty()) sendWhatsAppAsync(c, wa, msg);
         if (n == 0) Store.log(c, "⚠ Ningún canal disponible: activa Telegram para tus tutores en Configuración.");

@@ -37,7 +37,8 @@ public class TrackingService extends Service implements LocationListener {
             try { Trip.onTick(TrackingService.this); } catch (Exception e) { Store.log(TrackingService.this, "Error: " + e); }
             if (!Trip.active(TrackingService.this)) { stopSelf(); return; }
             Notif.updateOngoing(TrackingService.this);
-            Telegram.pollAsync(TrackingService.this);   // responde "ubicación" a los tutores
+            Telegram.pollAsync(TrackingService.this);   // bot propio: responde "ubicación" a los tutores
+            Server.tick(TrackingService.this);          // servidor: reporte periódico (aviso si el teléfono se apaga)
             handler.postDelayed(this, TICK_MS);
         }
     };

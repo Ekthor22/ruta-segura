@@ -6,6 +6,8 @@ def vCode = (project.findProperty('vc') ?: '1').toString().toInteger()
 def vName = (project.findProperty('vn') ?: '1.0.0').toString()
 // play=true: versión para Google Play (exige suscripción). La de GitHub (testers) no la exige.
 def forPlay = (project.findProperty('play') ?: 'false').toString() == 'true'
+// URL del servidor Cloudflare (la entrega el despliegue automático; vacío = sin servidor)
+def serverUrl = (project.findProperty('server') ?: '').toString().trim()
 
 android {
     namespace 'cl.ekthor.rutasegura'
@@ -18,6 +20,7 @@ android {
         versionCode vCode
         versionName vName
         buildConfigField 'boolean', 'REQUIRE_SUB', forPlay ? 'true' : 'false'
+        buildConfigField 'String', 'SERVER_URL', '"' + serverUrl + '"'
     }
 
     buildFeatures {

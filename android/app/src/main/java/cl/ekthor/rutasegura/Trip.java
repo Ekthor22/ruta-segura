@@ -92,6 +92,7 @@ final class Trip {
         float d = distToDest(c);
         if (d >= 0) sb.append(", a ").append(Geo.fmt(d)).append(" de ").append(dest(c));
         sb.append(batLine(c));
+        sb.append(Server.viewLine(c));
         return sb.toString();
     }
 
@@ -174,12 +175,18 @@ final class Trip {
                 m.append("\nDestino: ").append(Geo.maps(lat, lng));
             }
         }
-        if (Store.b(c, Store.C_SMS_START, true)) {
-            int n = Sms.sendAll(c, m.toString());
-            Store.log(c, "Inicio: " + type + (hasDest ? " → " + destName : "") + ". Aviso a " + n + " tutor(es).");
-        } else {
-            Store.log(c, "Inicio: " + type + (hasDest ? " → " + destName : "") + " (sin aviso de inicio).");
-        }
+        final String startMsg = m.toString();
+        final String what = type + (hasDest ? " → " + destName : "");
+        final boolean notify = Store.b(c, Store.C_SMS_START, true);
+        // Primero se registra la salida en el servidor (si hay), para incluir el link del mapa en vivo
+        Server.tripStartAsync(c, () -> {
+            if (notify) {
+                int n = Sms.sendAll(c, startMsg + Server.viewLine(c));
+                Store.log(c, "Inicio: " + what + ". Aviso a " + n + " tutor(es).");
+            } else {
+                Store.log(c, "Inicio: " + what + " (sin aviso de inicio).");
+            }
+        });
         TrackingService.start(c);
     }
 
@@ -407,7 +414,10 @@ final class Trip {
                 + "\nSe enviara su ubicacion cada " + alertMin(c) + " min.");
         Store.log(c, "SOS enviado a " + n + " tutor(es).");
         Notif.alert(c, "SOS enviado. Para cancelarlo ingresa tu código.");
-        if (!wasActive) TrackingService.start(c);
+        if (!wasActive) {
+            Server.tripStartAsync(c, null);
+            TrackingService.start(c);
+        }
     }
 
     // ---- Código ----
@@ -513,6 +523,7 @@ final class Trip {
     }
 
     private static void end(Context c) {
+        Server.tripEndAsync(c, Store.s(c, Server.T_TRIP, ""));
         Store.clearPrefix(c, "t_");
         Store.sp(c).edit().putBoolean(ACTIVE, false).commit();
         Notif.cancelAll(c);

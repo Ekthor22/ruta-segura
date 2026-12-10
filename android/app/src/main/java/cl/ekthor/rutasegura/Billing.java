@@ -61,7 +61,8 @@ final class Billing {
 
     /** Salidas gratis que le quedan (10 desde la descarga). */
     static int freeLeft(Context c) {
-        return Math.max(0, FREE_TRIPS - Store.i(c, K_FREE_USED, 0));
+        int used = Math.max(Store.i(c, K_FREE_USED, 0), Store.i(c, Server.K_FREE, 0));   // el servidor recuerda aunque reinstale
+        return Math.max(0, FREE_TRIPS - used);
     }
 
     /** ¿Puede iniciar una salida nueva? Con suscripción, o mientras le queden salidas gratis.
@@ -70,7 +71,10 @@ final class Billing {
 
     /** Descuenta una salida gratis (solo si no tiene suscripción). */
     static void countTrip(Context c) {
-        if (required() && !active(c)) Store.putI(c, K_FREE_USED, Store.i(c, K_FREE_USED, 0) + 1);
+        if (required() && !active(c)) {
+            Store.putI(c, K_FREE_USED, Math.max(Store.i(c, K_FREE_USED, 0), Store.i(c, Server.K_FREE, 0)) + 1);
+            Server.useFreeAsync(c);
+        }
     }
 
     /** Texto de estado para mostrar en pantalla. */

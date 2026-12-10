@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
         h.removeCallbacks(refresh);
         h.post(refresh);
         Billing.refresh(this, (ok, m) -> runOnUiThread(() -> { lastKey = ""; }));
+        Server.refreshAsync(this);
     }
 
     /** Inicia una salida solo con suscripción activa (la de GitHub no la exige). */
