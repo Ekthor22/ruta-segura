@@ -1,11 +1,13 @@
 // RutaSegura · servidor en Cloudflare Workers + D1
 // - Avisos por el bot central de Telegram (y SMS por Twilio si está configurado)
 // - Revisión cada minuto: si un teléfono deja de reportar en plena salida, avisa a los tutores
+//   (a los 12 min en salida normal; a los 3 min si hay emergencia silenciosa o alerta, con mensaje de emergencia)
 // - Mapa en vivo para el tutor (link privado que vence al terminar la salida)
 // - Contador de salidas gratis por dispositivo
 // La app funciona igual sin este servidor; esto es una capa extra.
 
-const DEAD_MIN = 12;            // minutos sin reportes para avisar "dejó de reportar"
+const DEAD_MIN = 12;            // minutos sin reportes para avisar "dejó de reportar" (salida normal)
+const DEAD_MIN_ALERT = 3;       // minutos sin reportes si hay EMERGENCIA SILENCIOSA o ALERTA activa (el teléfono reporta cada 30 s)
 const MAX_TRIP_HOURS = 18;      // una salida sin terminar se cierra sola después de esto
 const KEEP_HOURS = 24;          // datos de una salida terminada se borran después de esto
 const RATE_PER_HOUR = 60;       // máximo de avisos por dispositivo por hora
@@ -303,9 +305,11 @@ async function telegramHook(req, env, origin) {
 async function cron(env) {
   const now = Date.now();
   const origin = env.PUBLIC_URL || "";
-  const late = now - DEAD_MIN * 60000;
+  const late = now - DEAD_MIN_ALERT * 60000;   // trae candidatos con el umbral más corto; abajo se filtra por estado
   const rows = await env.DB.prepare("SELECT * FROM trips WHERE ended = 0 AND dead_alerted = 0 AND last_ping < ?").bind(late).all();
   for (const t of rows.results || []) {
+    const danger = !!t.silent || t.state === "ALERT";
+    if (!danger && t.last_ping >= now - DEAD_MIN * 60000) continue;   // salida normal: espera los 12 min
     if (now - t.started > MAX_TRIP_HOURS * 3600000) {
       await env.DB.prepare("UPDATE trips SET ended = ? WHERE id = ?").bind(now, t.id).run();
       continue;
@@ -313,8 +317,18 @@ async function cron(env) {
     const chats = JSON.parse(t.chats || "[]");
     const phones = JSON.parse(t.phones || "[]");
     const mins = Math.round((now - t.last_ping) / 60000);
-    let text = `⚠ RutaSegura: el teléfono de ${t.name} dejó de reportar hace ${mins} min, en plena salida${t.dest_name ? " hacia " + t.dest_name : ""}. ` +
-      `Puede estar apagado, sin batería o sin señal. Intenta llamarlo/a.`;
+    let text;
+    if (t.silent) {
+      text = `🚨 EMERGENCIA RutaSegura: ${t.name} había ingresado su CÓDIGO DE COACCIÓN y ahora su teléfono dejó de reportar hace ${mins} min ` +
+        `(posiblemente lo apagaron o se lo quitaron). NO le escribas ni lo llames: puede estar con el agresor. ` +
+        `Llama a Carabineros (133) y entrega esta última ubicación.`;
+    } else if (t.state === "ALERT") {
+      text = `🚨 ALERTA RutaSegura: ${t.name} estaba en ALERTA${t.reason ? " (" + t.reason + ")" : ""} y su teléfono dejó de reportar hace ${mins} min ` +
+        `(puede estar apagado, sin batería o sin señal). Intenta llamarlo/a; si no responde, llama a Carabineros (133).`;
+    } else {
+      text = `⚠ RutaSegura: el teléfono de ${t.name} dejó de reportar hace ${mins} min, en plena salida${t.dest_name ? " hacia " + t.dest_name : ""}. ` +
+        `Puede estar apagado, sin batería o sin señal. Intenta llamarlo/a.`;
+    }
     if (t.lat != null) text += `\nÚltima ubicación (${hhmm(t.last_ping)}):\nGoogle Maps: ${maps(t.lat, t.lng)}\nWaze: ${waze(t.lat, t.lng)}`;
     if (origin) text += `\nMapa en vivo: ${origin}/v/${t.view}`;
     await sendTelegram(env, chats, text, t.lat, t.lng);
