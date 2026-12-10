@@ -23,7 +23,8 @@ import java.util.Locale;
  * Suscripción con Google Play.
  *  Producto:   rutasegura_premium  (suscripción)
  *  Plan base:  mensual             ($1.990 / mes, renovación automática)
- *  Oferta:     bienvenida          (7 días gratis + 6 meses a $1.000, solo nuevos suscriptores)
+ *  Oferta:     bienvenida          (6 meses a $1.000, solo nuevos suscriptores)
+ *  Antes de pagar: 10 salidas gratis desde la descarga.
  *
  * Reglas de seguridad: la suscripción solo se exige para INICIAR una salida.
  * Nunca se corta una salida activa, ni el SOS, ni confirmar/terminar con el código.
@@ -55,8 +56,31 @@ final class Billing {
         return System.currentTimeMillis() - checked < OFFLINE_GRACE_MS;
     }
 
-    /** ¿Puede iniciar una salida nueva? (las salidas activas y el SOS nunca se bloquean) */
-    static boolean canStartTrip(Context c) { return active(c); }
+    static final int FREE_TRIPS = 10;
+    static final String K_FREE_USED = "free_trips_used";
+
+    /** Salidas gratis que le quedan (10 desde la descarga). */
+    static int freeLeft(Context c) {
+        return Math.max(0, FREE_TRIPS - Store.i(c, K_FREE_USED, 0));
+    }
+
+    /** ¿Puede iniciar una salida nueva? Con suscripción, o mientras le queden salidas gratis.
+     *  Las salidas activas y el SOS nunca se bloquean. */
+    static boolean canStartTrip(Context c) { return active(c) || freeLeft(c) > 0; }
+
+    /** Descuenta una salida gratis (solo si no tiene suscripción). */
+    static void countTrip(Context c) {
+        if (required() && !active(c)) Store.putI(c, K_FREE_USED, Store.i(c, K_FREE_USED, 0) + 1);
+    }
+
+    /** Texto de estado para mostrar en pantalla. */
+    static String freeStatus(Context c) {
+        int left = freeLeft(c);
+        if (left > 0) return "Te quedan " + left + " de " + FREE_TRIPS + " salidas gratis. "
+                + "Desde la salida " + (FREE_TRIPS + 1) + ": $1.000 al mes por 6 meses.";
+        return "Usaste tus " + FREE_TRIPS + " salidas gratis. Suscríbete para seguir iniciando salidas: "
+                + "$1.000 al mes por 6 meses. El SOS funciona siempre.";
+    }
 
     private static synchronized BillingClient client(Context ctx) {
         if (client == null) {

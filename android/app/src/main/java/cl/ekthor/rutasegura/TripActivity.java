@@ -211,6 +211,7 @@ public class TripActivity extends Activity {
         String type = TYPES[t];
         String missing = Perms.missing(this);
         Runnable go = () -> {
+            Billing.countTrip(this);
             Trip.start(this, type, dName, true, dLat, dLng, dIsHome, stay, eta, ret, c1, profile, etaAuto);
             Ui.toast(this, "Seguimiento activo. Tus tutores fueron avisados.");
             finish();
