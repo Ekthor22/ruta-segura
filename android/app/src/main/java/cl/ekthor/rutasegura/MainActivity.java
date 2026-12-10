@@ -3,41 +3,55 @@ package cl.ekthor.rutasegura;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.location.Location;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
-import android.widget.Button;
+import android.view.View;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Pantalla principal: estado del seguimiento, iniciar salida, SOS y accesos. */
+import java.util.ArrayList;
+import java.util.List;
+
+/** Pantalla principal: estado de la salida, iniciar, SOS y herramientas. */
 public class MainActivity extends Activity {
 
     private LinearLayout root;
-    private TextView card;
     private String lastKey = "";
+    // Partes del estado que se actualizan cada 2 s sin redibujar la pantalla
+    private TextView heroTimer, heroProgressLabel;
+    private ProgressBar heroProgress;
+    private LinearLayout heroPills;
 
-    /** Solo actualiza la tarjeta de estado; reconstruye la pantalla si cambió el estado. */
-    private void refreshOnly() {
-        String key = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this) + "|" + Billing.active(this) + Billing.freeLeft(this);
-        if (!key.equals(lastKey) || card == null) { render(); return; }
-        if (Trip.visibleActive(this)) card.setText(statusText());
-    }
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
         @Override public void run() { refreshOnly(); h.postDelayed(this, 2000); }
     };
 
+    private String key() {
+        return Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|"
+                + Store.name(this) + "|" + Billing.active(this) + Billing.freeLeft(this) + "|" + Trip.mode(this)
+                + "|" + Trip.dest(this) + "|" + Store.s(this, Server.T_VIEW, "");
+    }
+
+    private void refreshOnly() {
+        if (!key().equals(lastKey) || root == null) { render(); return; }
+        updateHero();
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Notif.channels(this);
-        root = Ui.page(this);
         handleAction(getIntent());
     }
 
@@ -58,19 +72,11 @@ public class MainActivity extends Activity {
         if (!Store.configured(this)) {
             startActivity(new Intent(this, SetupActivity.class).putExtra("first", true));
         }
+        lastKey = "";
         h.removeCallbacks(refresh);
         h.post(refresh);
         Billing.refresh(this, (ok, m) -> runOnUiThread(() -> { lastKey = ""; }));
         Server.refreshAsync(this);
-    }
-
-    /** Inicia una salida solo con suscripción activa (la de GitHub no la exige). */
-    private void startTrip(boolean quickHome) {
-        if (!Store.configured(this)) { startActivity(new Intent(this, SetupActivity.class)); return; }
-        if (!Billing.canStartTrip(this)) { startActivity(new Intent(this, PaywallActivity.class)); return; }
-        Intent i = new Intent(this, TripActivity.class);
-        if (quickHome) i.putExtra("quickHome", true);
-        startActivity(i);
     }
 
     @Override protected void onPause() {
@@ -80,153 +86,294 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) {
         super.onRequestPermissionsResult(req, p, r);
-        render();
+        lastKey = "";
     }
 
+    /** Inicia una salida solo con suscripción o salidas gratis (la de GitHub no la exige). */
+    private void startTrip(boolean quickHome) {
+        if (!Store.configured(this)) { startActivity(new Intent(this, SetupActivity.class)); return; }
+        if (!Billing.canStartTrip(this)) { startActivity(new Intent(this, PaywallActivity.class)); return; }
+        Intent i = new Intent(this, TripActivity.class);
+        if (quickHome) i.putExtra("quickHome", true);
+        startActivity(i);
+    }
+
+    // ================== Pantalla ==================
     private void render() {
-        root.removeAllViews();
-        lastKey = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this) + "|" + Billing.active(this) + Billing.freeLeft(this);
-        TextView t = Ui.text(this, "RutaSegura", 26, true);
-        t.setTextColor(Ui.BLUE);
-        root.addView(t);
-        root.addView(Ui.hint(this, "Hola " + Store.name(this) + ". Tus tutores reciben tu ubicación si te desvías."));
+        lastKey = key();
+        String first = Store.name(this).split(" ")[0];
+        root = Ui.page(this, "RutaSegura", "Hola, " + first + " 👋", false);
+        heroTimer = null; heroProgress = null; heroProgressLabel = null; heroPills = null;
 
         boolean active = Trip.visibleActive(this);
-        String st = Trip.visibleState(this);
+        LinearLayout hero = Ui.cardBox(this);
+        if (active) buildActive(hero); else buildIdle(hero);
+        root.addView(hero);
 
-        // Tarjeta de estado
-        card = Ui.text(this, "", 15, false);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = Ui.dp(this, 12);
-        card.setLayoutParams(lp);
-        if (!active) {
-            card.setText("Sin seguimiento activo.\nAntes de salir, toca \"Iniciar salida\".");
-            Ui.card(card, Ui.BG_GREY);
-        } else {
-            card.setText(statusText());
-            Ui.card(card, Trip.VERIFY.equals(st) ? Ui.BG_ORANGE : Trip.ALERT.equals(st) ? Ui.BG_RED : Ui.BG_GREEN);
+        // Salidas gratis / suscripción
+        if (Billing.required() && !Billing.active(this)) {
+            int left = Billing.freeLeft(this);
+            LinearLayout b = Ui.row(this);
+            Ui.card(b, left > 0 ? Ui.BG_GREEN : Ui.BG_ORANGE);
+            TextView ic = Ui.text(this, left > 0 ? "🎁" : "⭐", 24, false);
+            b.addView(ic);
+            TextView tx = Ui.text(this, Billing.freeStatus(this), 14, true);
+            tx.setPadding(Ui.dp(this, 12), 0, 0, 0);
+            b.addView(tx, new LinearLayout.LayoutParams(0, -2, 1f));
+            b.setOnClickListener(v -> startActivity(new Intent(this, PaywallActivity.class)));
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+            bl.topMargin = Ui.dp(this, 12);
+            root.addView(b, bl);
         }
-        root.addView(card);
 
         // Permisos faltantes
         String miss = Perms.missing(this);
         if (!miss.isEmpty()) {
-            TextView w = Ui.text(this, "Faltan permisos para funcionar bien:\n" + miss, 14, false);
+            LinearLayout w = Ui.col(this);
             Ui.card(w, Ui.BG_ORANGE);
-            LinearLayout.LayoutParams lw = new LinearLayout.LayoutParams(-1, -2);
-            lw.topMargin = Ui.dp(this, 10);
-            w.setLayoutParams(lw);
-            root.addView(w);
-            root.addView(Ui.btn(this, "Conceder permisos", Ui.ORANGE, v -> Perms.next(this)));
-        }
-
-        root.addView(Ui.title(this, active ? "Seguimiento" : "Salir"));
-        if (!active) {
-            root.addView(Ui.btn(this, "▶  Iniciar salida", Ui.GREEN, v -> startTrip(false)));
-            root.addView(Ui.btn(this, "🏠  Voy a casa (rápido)", Ui.TEAL, v -> {
-                if (!Store.b(this, Store.C_HOME_HAS, false)) { Ui.toast(this, "Primero guarda tu Casa en Configuración."); return; }
-                startTrip(true);
-            }));
-            if (Billing.required() && !Billing.active(this)) {
-                TextView s = Ui.text(this, Billing.freeStatus(this), 14, false);
-                Ui.card(s, Billing.freeLeft(this) > 0 ? Ui.BG_GREEN : Ui.BG_ORANGE);
-                LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
-                sl.topMargin = Ui.dp(this, 8);
-                s.setLayoutParams(sl);
-                root.addView(s);
-            }
-        } else {
-            if (!Trip.VERIFY.equals(st) && !Trip.ALERT.equals(st)) {
-                root.addView(Ui.btn(this, "✔  Ingresar código", Ui.BLUE, v -> openVerify(VerifyActivity.M_CONFIRM)));
-            } else {
-                root.addView(Ui.btn(this, "⚠  INGRESAR CÓDIGO AHORA", Trip.ALERT.equals(st) ? Ui.RED : Ui.ORANGE,
-                        v -> openVerify(VerifyActivity.M_CONFIRM)));
-            }
-            root.addView(Ui.btn(this, "🏠  Cambiar destino a Casa", Ui.TEAL, v -> openVerify(VerifyActivity.M_HOME)));
-            root.addView(Ui.btn(this, "■  Terminar seguimiento", Ui.GREY, v -> openVerify(VerifyActivity.M_STOP)));
+            w.addView(Ui.text(this, "⚠  Faltan permisos para protegerte bien", 15, true));
+            w.addView(Ui.text(this, miss, 14, false));
+            w.addView(Ui.btn(this, "Conceder permisos", Ui.ORANGE, v -> Perms.next(this)));
+            LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(-1, -2);
+            wl.topMargin = Ui.dp(this, 12);
+            root.addView(w, wl);
         }
 
         // SOS
-        Button sos = Ui.btn(this, "🆘  SOS — mantén presionado", Ui.RED, v ->
-                Ui.toast(this, "Mantén presionado el botón 2 segundos para enviar el SOS."));
-        sos.setTextSize(20);
-        sos.setMinHeight(Ui.dp(this, 72));
-        sos.setOnLongClickListener(v -> {
-            Trip.sos(this);
-            TrackingService.start(this);
-            Ui.toast(this, "SOS enviado a tus tutores con tu ubicación.");
-            render();
-            return true;
+        root.addView(Ui.title(this, "Emergencia"));
+        LinearLayout sosBox = Ui.cardBox(this);
+        sosBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        SosButton sos = new SosButton(this);
+        sos.setListener(new SosButton.Listener() {
+            @Override public void onFire() {
+                Trip.sos(MainActivity.this);
+                TrackingService.start(MainActivity.this);
+                Ui.toast(MainActivity.this, "SOS enviado: tus tutores reciben tu ubicación.");
+                lastKey = "";
+            }
+            @Override public void onTap() {
+                Ui.toast(MainActivity.this, "Mantén presionado hasta que el anillo se complete.");
+            }
         });
-        LinearLayout.LayoutParams ls = (LinearLayout.LayoutParams) sos.getLayoutParams();
-        ls.topMargin = Ui.dp(this, 16);
-        root.addView(sos);
+        sosBox.addView(sos, new LinearLayout.LayoutParams(Ui.dp(this, 210), Ui.dp(this, 210)));
+        TextView sh = Ui.hint(this, "Tus tutores reciben tu ubicación al instante y cada pocos minutos, hasta que lo canceles con tu código.");
+        sh.setGravity(Gravity.CENTER);
+        sosBox.addView(sh);
+        root.addView(sosBox);
 
+        // Herramientas
         root.addView(Ui.title(this, "Herramientas"));
-        root.addView(Ui.btn(this, "📍  Enviar mi ubicación a tutores", Ui.BLUE, v -> sendLocationSms()));
-        root.addView(Ui.btn(this, "💬  Compartir ubicación por WhatsApp", 0xFF25D366, v -> shareWhatsApp()));
-        root.addView(Ui.btn(this, "📞  Llamar a un tutor", Ui.BLUE, v -> callTutor()));
-        if (Billing.required()) {
-            root.addView(Ui.btn(this, Billing.active(this) ? "⭐  Mi suscripción (activa)" : "⭐  Suscribirme",
-                    Ui.GREEN, v -> startActivity(new Intent(this, PaywallActivity.class))));
-        }
-        root.addView(Ui.btn(this, "📒  Bitácora", Ui.GREY, v -> startActivity(new Intent(this, LogActivity.class))));
-        root.addView(Ui.btn(this, "⚙  Configuración", Ui.GREY, v -> {
-            if (Trip.visibleActive(this)) { Ui.toast(this, "Termina el seguimiento para cambiar la configuración."); return; }
+        List<View> tiles = new ArrayList<>();
+        tiles.add(Ui.tile(this, "📍", "Enviar mi ubicación", Ui.BG_BLUE, v -> sendLocation()));
+        tiles.add(Ui.tile(this, "💬", "Compartir por WhatsApp", Ui.BG_GREEN, v -> shareWhatsApp()));
+        tiles.add(Ui.tile(this, "📞", "Llamar a un tutor", Ui.BG_ORANGE, v -> callTutor()));
+        tiles.add(Ui.tile(this, "👥", "Tutores y ajustes", Ui.BG_BLUE, v -> {
+            if (Trip.visibleActive(this)) { Ui.toast(this, "Termina la salida para cambiar la configuración."); return; }
             startActivity(new Intent(this, SetupActivity.class));
         }));
+        tiles.add(Ui.tile(this, "📒", "Bitácora", Ui.BG_GREY, v -> startActivity(new Intent(this, LogActivity.class))));
+        if (Billing.required()) {
+            tiles.add(Ui.tile(this, "⭐", Billing.active(this) ? "Mi suscripción" : "Suscribirme", Ui.BG_ORANGE,
+                    v -> startActivity(new Intent(this, PaywallActivity.class))));
+        }
+        root.addView(Ui.grid(this, tiles));
 
-        TextView foot = Ui.hint(this, "\nEn emergencias llama al 133 (Carabineros) o 131 (SAMU).");
-        foot.setGravity(Gravity.CENTER);
-        root.addView(foot);
+        // Números de emergencia
+        LinearLayout em = Ui.row(this);
+        em.setGravity(Gravity.CENTER);
+        em.setPadding(0, Ui.dp(this, 18), 0, 0);
+        TextView c133 = Ui.pill(this, "🚓  133 Carabineros", Ui.BG_BLUE, Ui.NAVY);
+        TextView c131 = Ui.pill(this, "🚑  131 SAMU", Ui.BG_RED, 0xFF991B1B);
+        c133.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:133"))));
+        c131.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:131"))));
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-2, -2);
+        pl.setMargins(Ui.dp(this, 6), 0, Ui.dp(this, 6), 0);
+        em.addView(c133, pl);
+        em.addView(c131, pl);
+        root.addView(em);
+
+        Ui.animChildren(root);
+        updateHero();
     }
 
-    private String statusText() {
-        StringBuilder sb = new StringBuilder();
+    /** Sin salida activa: invitación a salir protegido. */
+    private void buildIdle(LinearLayout hero) {
+        LinearLayout top = Ui.row(this);
+        TextView shield = new TextView(this);
+        shield.setText("🛡️");
+        shield.setTextSize(38);
+        shield.setGravity(Gravity.CENTER);
+        shield.setBackground(Ui.round(Ui.BG_BLUE, Ui.dp(this, 40)));
+        top.addView(shield, new LinearLayout.LayoutParams(Ui.dp(this, 80), Ui.dp(this, 80)));
+        LinearLayout tc = Ui.col(this);
+        tc.setPadding(Ui.dp(this, 14), 0, 0, 0);
+        TextView t1 = Ui.text(this, "Todo tranquilo", 21, true);
+        t1.setTextColor(Ui.NAVY);
+        tc.addView(t1);
+        tc.addView(Ui.hint(this, "Antes de salir, activa tu salida: tu familia te acompaña en cada ruta."));
+        top.addView(tc, new LinearLayout.LayoutParams(0, -2, 1f));
+        hero.addView(top);
+        hero.addView(Ui.btn(this, "▶   Iniciar salida", Ui.GREEN, v -> startTrip(false)));
+        hero.addView(Ui.btn(this, "🏠   Voy a casa", Ui.TEAL, v -> {
+            if (!Store.b(this, Store.C_HOME_HAS, false)) { Ui.toast(this, "Primero guarda tu Casa en Tutores y ajustes."); return; }
+            startTrip(true);
+        }));
+    }
+
+    /** Salida activa: estado, destino, progreso y acciones. */
+    private void buildActive(LinearLayout hero) {
         String st = Trip.visibleState(this);
+        int color = Trip.VERIFY.equals(st) ? Ui.ORANGE : Trip.ALERT.equals(st) ? Ui.RED : Ui.GREEN;
+        String label = Trip.VERIFY.equals(st) ? "Te desviaste: ingresa tu código"
+                : Trip.ALERT.equals(st) ? (Store.b(this, Trip.SOS, false) ? "SOS activo" : "Alerta enviada a tus tutores")
+                : (Trip.PERM.equals(Trip.mode(this)) ? "En el lugar, protegido" : "En ruta segura");
+
+        LinearLayout top = Ui.row(this);
+        View dot = new View(this);
+        dot.setBackground(Ui.dot(color));
+        top.addView(dot, new LinearLayout.LayoutParams(Ui.dp(this, 14), Ui.dp(this, 14)));
+        Ui.pulse(dot, 1.45f, 700);
+        TextView sl = Ui.text(this, label, 16, true);
+        sl.setTextColor(color == Ui.GREEN ? 0xFF15803D : color == Ui.ORANGE ? 0xFFB45309 : 0xFFB91C1C);
+        sl.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        top.addView(sl, new LinearLayout.LayoutParams(0, -2, 1f));
+        hero.addView(top);
+
+        TextView dest = Ui.text(this, Trip.hasDest(this) ? "Hacia " + Trip.dest(this) : "Seguimiento sin destino", 24, true);
+        dest.setTextColor(Ui.NAVY);
+        dest.setPadding(0, Ui.dp(this, 10), 0, 0);
+        hero.addView(dest);
+        hero.addView(Ui.hint(this, emojiFor(Store.s(this, Trip.TYPE, "")) + "  " + Store.s(this, Trip.TYPE, "Salida")
+                + " · desde las " + Ui.hhmm(Store.l(this, Trip.START, System.currentTimeMillis()))));
+
         if (Trip.VERIFY.equals(st)) {
-            long left = Math.max(0, Store.l(this, Trip.DEADLINE, 0) - System.currentTimeMillis()) / 1000;
-            sb.append("⚠ TE DESVIASTE — ingresa tu código (quedan ").append(left / 60).append(":")
-                    .append(String.format("%02d", left % 60)).append(")\n").append(Store.s(this, Trip.REASON, "")).append("\n\n");
-        } else if (Trip.ALERT.equals(st)) {
-            sb.append(Store.b(this, Trip.SOS, false) ? "🆘 SOS ACTIVO" : "🚨 ALERTA ENVIADA A TUS TUTORES")
-                    .append("\nSe envía tu ubicación cada ").append(Trip.alertMin(this)).append(" min. Ingresa tu código para cancelar.\n\n");
-        } else {
-            sb.append("✅ Seguimiento activo\n\n");
+            heroTimer = Ui.text(this, "", 30, true);
+            heroTimer.setTextColor(0xFFB45309);
+            heroTimer.setGravity(Gravity.CENTER);
+            LinearLayout tb = Ui.col(this);
+            Ui.card(tb, Ui.BG_ORANGE);
+            tb.addView(heroTimer);
+            TextView why = Ui.text(this, Store.s(this, Trip.REASON, ""), 13, false);
+            why.setGravity(Gravity.CENTER);
+            tb.addView(why);
+            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-1, -2);
+            tl.topMargin = Ui.dp(this, 12);
+            hero.addView(tb, tl);
         }
-        sb.append("Salida: ").append(Store.s(this, Trip.TYPE, "")).append("\n");
-        if (Trip.hasDest(this)) sb.append("Destino: ").append(Trip.dest(this)).append("\n");
-        sb.append("Modo: ").append(Trip.modeLabel(this)).append("\n");
-        float d = Trip.distToDest(this);
-        if (d >= 0) sb.append("Distancia al destino: ").append(Geo.fmt(d)).append("\n");
-        long eta = Store.l(this, Trip.ETA, 0);
-        if (eta > 0 && Trip.RUTA.equals(Trip.mode(this))) sb.append("Llegada estimada: ").append(Ui.hhmm(eta)).append("\n");
+
         if (Trip.RUTA.equals(Trip.mode(this)) && Trip.hasDest(this)) {
-            if (Route.has(this)) {
-                sb.append("Ruta por calles ").append(Route.label(Route.profile(this))).append(": ")
-                        .append(Geo.fmt(Store.f(this, Route.DIST, 0))).append(", ~")
-                        .append(Math.round(Store.f(this, Route.DUR, 0) / 60f)).append(" min\n");
-                float off = Store.f(this, Route.OFF_D, -1f);
-                if (off >= 0) sb.append(off <= Route.corridor(this) ? "✔ En la ruta" : "⚠ Fuera de la ruta").append(" (a ")
-                        .append(Geo.fmt(off)).append(", corredor ±").append(Route.corridor(this)).append(" m)\n");
-            } else if (Route.enabled(this)) {
-                sb.append("Ruta por calles: trazando… (sin internet se vigila la distancia al destino)\n");
-            }
+            heroProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            heroProgress.setMax(100);
+            heroProgress.setProgressTintList(ColorStateList.valueOf(color));
+            heroProgress.setProgressBackgroundTintList(ColorStateList.valueOf(0xFFE2E8F0));
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, Ui.dp(this, 12));
+            pl.topMargin = Ui.dp(this, 14);
+            hero.addView(heroProgress, pl);
+            heroProgressLabel = Ui.hint(this, "");
+            hero.addView(heroProgressLabel);
         }
-        long fix = Store.l(this, Trip.FIX, 0);
-        sb.append("Última ubicación: ").append(fix > 0 ? Ui.hhmmss(fix) + " (±" + Math.round(Store.f(this, Trip.ACC, 0)) + " m)" : "buscando GPS…").append("\n");
-        sb.append("Desvíos en esta salida: ").append(Store.i(this, Trip.DEVS, 0)).append("\n");
-        sb.append("Inicio: ").append(Ui.hhmm(Store.l(this, Trip.START, System.currentTimeMillis())));
-        return sb.toString();
+
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        heroPills = Ui.row(this);
+        hs.addView(heroPills);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2);
+        hl.topMargin = Ui.dp(this, 10);
+        hero.addView(hs, hl);
+
+        String view = Store.s(this, Server.T_VIEW, "");
+        if (!view.isEmpty()) {
+            TextView map = Ui.pill(this, "🗺  Ver mi mapa en vivo (el que ve tu tutor)", Ui.BG_BLUE, Ui.BLUE);
+            map.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(view))));
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(-2, -2);
+            ml.topMargin = Ui.dp(this, 10);
+            hero.addView(map, ml);
+        }
+
+        if (Trip.VERIFY.equals(st) || Trip.ALERT.equals(st)) {
+            View b = Ui.btn(this, "⚠   Ingresar código ahora", Trip.ALERT.equals(st) ? Ui.RED : Ui.ORANGE,
+                    v -> openVerify(VerifyActivity.M_CONFIRM));
+            hero.addView(b);
+            Ui.pulse(b, 1.03f, 600);
+        } else {
+            hero.addView(Ui.btn(this, "✔   Ingresar código", Ui.BLUE, v -> openVerify(VerifyActivity.M_CONFIRM)));
+        }
+        LinearLayout two = Ui.row(this);
+        View home = Ui.btn(this, "🏠  Ir a casa", Ui.GREY, v -> openVerify(VerifyActivity.M_HOME));
+        View stop = Ui.btn(this, "■  Terminar", Ui.GREY, v -> openVerify(VerifyActivity.M_STOP));
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, -2, 1f);
+        a.topMargin = Ui.dp(this, 8);
+        a.rightMargin = Ui.dp(this, 5);
+        LinearLayout.LayoutParams bb = new LinearLayout.LayoutParams(0, -2, 1f);
+        bb.topMargin = Ui.dp(this, 8);
+        bb.leftMargin = Ui.dp(this, 5);
+        two.addView(home, a);
+        two.addView(stop, bb);
+        hero.addView(two);
+    }
+
+    /** Datos que cambian solos: cuenta regresiva, progreso y píldoras. */
+    private void updateHero() {
+        if (!Trip.visibleActive(this)) return;
+        if (heroTimer != null) {
+            long left = Math.max(0, Store.l(this, Trip.DEADLINE, 0) - System.currentTimeMillis()) / 1000;
+            heroTimer.setText("⏳ " + (left / 60) + ":" + String.format("%02d", left % 60));
+        }
+        float d = Trip.distToDest(this);
+        if (heroProgress != null) {
+            float d0 = Store.f(this, Trip.D0, -1f);
+            int pct = (d0 > 0 && d >= 0) ? (int) Math.max(0, Math.min(100, Math.round(100f * (1f - d / d0)))) : 0;
+            heroProgress.setProgress(pct);
+            heroProgressLabel.setText(d >= 0 ? "Faltan " + Geo.fmt(d) + " · " + pct + " % del camino" : "Buscando señal GPS…");
+        }
+        if (heroPills != null) {
+            heroPills.removeAllViews();
+            long eta = Store.l(this, Trip.ETA, 0);
+            if (eta > 0 && Trip.RUTA.equals(Trip.mode(this))) addPill("⏱  Llegada " + Ui.hhmm(eta));
+            int bat = Trip.battery(this);
+            if (bat >= 0) addPill((bat <= 15 ? "🪫" : "🔋") + "  " + bat + " %");
+            long fix = Store.l(this, Trip.FIX, 0);
+            if (fix > 0) {
+                long m = (System.currentTimeMillis() - fix) / 60000;
+                addPill("📡  " + (m < 1 ? "GPS al día" : "GPS hace " + m + " min"));
+            } else addPill("📡  Buscando GPS");
+            if (Trip.RUTA.equals(Trip.mode(this)) && Route.has(this)) {
+                float off = Store.f(this, Route.OFF_D, -1f);
+                addPill(off >= 0 && off > Route.corridor(this) ? "⚠️  Fuera de ruta" : "🛣  En la ruta");
+            }
+            addPill("↪  " + Store.i(this, Trip.DEVS, 0) + " desvíos");
+        }
+    }
+
+    private void addPill(String s) {
+        TextView p = Ui.pill(this, s, Ui.BG_GREY, Ui.NAVY);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.rightMargin = Ui.dp(this, 8);
+        heroPills.addView(p, lp);
+    }
+
+    static String emojiFor(String type) {
+        if (type == null) return "📍";
+        String t = type.toLowerCase();
+        if (t.contains("casa")) return "🏠";
+        if (t.contains("fiesta")) return "🎉";
+        if (t.contains("comer")) return "🍽️";
+        if (t.contains("amigos")) return "👯";
+        if (t.contains("cita")) return "❤️";
+        if (t.contains("trabajo")) return "💼";
+        if (t.contains("taxi")) return "🚕";
+        if (t.contains("sos")) return "🆘";
+        return "📍";
     }
 
     private void openVerify(String mode) {
         startActivity(new Intent(this, VerifyActivity.class).putExtra("mode", mode));
     }
 
-    private void sendLocationSms() {
-        new AlertDialog.Builder(this).setTitle("Enviar ubicación")
-                .setMessage("Se enviará un SMS a tus tutores con tu ubicación (links de Google Maps y Waze).")
+    // ================== Herramientas ==================
+    private void sendLocation() {
+        new AlertDialog.Builder(this).setTitle("Enviar mi ubicación")
+                .setMessage("Tus tutores recibirán tu ubicación con links de Google Maps y Waze.")
                 .setPositiveButton("Enviar", (d, w) -> {
                     if (Trip.active(this)) { Trip.sendNow(this); Ui.toast(this, "Ubicación enviada."); return; }
                     Ui.toast(this, "Obteniendo ubicación…");

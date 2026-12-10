@@ -5,33 +5,34 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
-import android.widget.ArrayAdapter;
+import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
-import android.widget.Spinner;
 import android.widget.TextView;
 
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Nueva salida: tipo, destino, hora estimada, recordatorio de regreso y código. */
 public class TripActivity extends Activity {
 
     private static final String[] TYPES = {"Volver a casa", "Fiesta", "Salida a comer", "Juntada con amigos",
             "Cita", "Trabajo / reunión", "Viaje en taxi o app", "Otro"};
-    private static final int[] ETA_MIN = {-1, 0, 15, 30, 45, 60, 90, 120, 180, 240};
-    private static final String[] ETA_LBL = {"Automática según la ruta (recomendado)", "Sin hora estimada", "15 min", "30 min", "45 min", "1 hora", "1 h 30 min", "2 horas", "3 horas", "4 horas"};
-    private static final int[] RET_H = {0, 1, 2, 3, 4, 5, 6, 8};
-    private static final String[] RET_LBL = {"Sin recordatorio", "En 1 hora", "En 2 horas", "En 3 horas", "En 4 horas", "En 5 horas", "En 6 horas", "En 8 horas"};
+    private static final String[] TYPE_LBL = {"🏠\nVolver a casa", "🎉\nFiesta", "🍽️\nSalida a comer", "👯\nAmigos",
+            "❤️\nCita", "💼\nTrabajo", "🚕\nTaxi o app", "✨\nOtro"};
+    private static final int[] ETA_MIN = {-1, 15, 30, 45, 60, 90, 120, 0};
+    private static final String[] ETA_LBL = {"⚡ Auto", "15 min", "30 min", "45 min", "1 h", "1 h 30", "2 h", "Sin hora"};
+    private static final int[] RET_H = {0, 1, 2, 3, 4, 6, 8};
+    private static final String[] RET_LBL = {"No", "1 h", "2 h", "3 h", "4 h", "6 h", "8 h"};
+    private static final String[] HOW_LBL = {"🚗\nAuto / app", "🚶\nA pie", "🚲\nBici", "🚌\nMicro"};
+    private static final String[] HOW_PROF = {Route.CAR, Route.FOOT, Route.BIKE, Route.BUS};
 
-    private RadioGroup types;
+    private int selType = -1, selEta = 0, selRet = 0, selHow = 0;
+    private LinearLayout typeChips;
     private TextView destView;
     private CheckBox stayBox;
-    private Spinner etaSp, retSp, howSp;
-    private static final String[] HOW_LBL = {"Auto / taxi / app de transporte", "A pie", "Bicicleta", "Micro / bus"};
-    private static final String[] HOW_PROF = {Route.CAR, Route.FOOT, Route.BIKE, Route.BUS};
     private EditText code1, code2;
 
     private String dName;
@@ -62,76 +63,79 @@ public class TripActivity extends Activity {
             String shared = in.getStringExtra(Intent.EXTRA_TEXT);
             if (shared != null) new DestPicker(this, this::setDest).fromText(shared);
         } else if (in.getBooleanExtra("quickHome", false)) {
-            ((RadioButton) types.getChildAt(0)).setChecked(true);
+            Ui.selectChip(typeChips, 0);
         }
     }
 
     private void build() {
-        LinearLayout root = Ui.page(this);
+        LinearLayout root = Ui.page(this, "Nueva salida", "Tu familia te acompaña en el camino", true);
 
-        root.addView(Ui.title(this, "1. ¿A dónde vas?"));
-        types = new RadioGroup(this);
-        for (int k = 0; k < TYPES.length; k++) {
-            RadioButton r = new RadioButton(this);
-            r.setText(TYPES[k]);
-            r.setTextSize(16);
-            r.setId(1000 + k);
-            types.addView(r);
-        }
-        types.setOnCheckedChangeListener((g, id) -> {
-            int k = id - 1000;
+        root.addView(Ui.step(this, 1, "¿A dónde vas?"));
+        typeChips = Ui.chips(this, TYPE_LBL, -1, 4, k -> {
+            selType = k;
             if (k == 0 && Store.b(this, Store.C_HOME_HAS, false)) {
                 setDest(Store.s(this, Store.C_HOME_NAME, "Casa"), Store.d(this, Store.C_HOME_LAT), Store.d(this, Store.C_HOME_LNG));
                 dIsHome = true;
                 stayBox.setChecked(false);
             }
         });
-        root.addView(types);
+        root.addView(typeChips);
 
-        root.addView(Ui.title(this, "2. Destino"));
-        destView = Ui.text(this, "Sin destino elegido", 16, true);
+        root.addView(Ui.step(this, 2, "Destino"));
+        destView = Ui.text(this, "📍  Aún no eliges destino", 16, true);
+        destView.setTextColor(Ui.MUTED);
         Ui.card(destView, Ui.BG_GREY);
         root.addView(destView);
         DestPicker dp = new DestPicker(this, this::setDest);
-        root.addView(Ui.btn(this, "🏠  Casa / lugares guardados", Ui.BLUE, v -> dp.saved()));
-        root.addView(Ui.btn(this, "🔎  Buscar dirección", Ui.BLUE, v -> dp.search()));
-        root.addView(Ui.btn(this, "🔗  Pegar link de Google Maps / Waze", Ui.BLUE, v -> dp.paste()));
-        root.addView(Ui.btn(this, "📍  Estoy aquí (ubicación actual)", Ui.BLUE, v -> {
+        List<View> t = new ArrayList<>();
+        t.add(Ui.tile(this, "⭐", "Casa y guardados", Ui.BG_ORANGE, v -> dp.saved()));
+        t.add(Ui.tile(this, "🔎", "Buscar dirección", Ui.BG_BLUE, v -> dp.search()));
+        t.add(Ui.tile(this, "🔗", "Pegar link Maps / Waze", Ui.BG_GREEN, v -> dp.paste()));
+        t.add(Ui.tile(this, "📍", "Estoy aquí", Ui.BG_RED, v -> {
             dp.current("Aquí (" + Ui.hhmm(System.currentTimeMillis()) + ")");
             stayBox.setChecked(true);
         }));
-        root.addView(Ui.btn(this, "🗺  Ver destino en el mapa", Ui.GREY, v -> {
+        root.addView(Ui.grid(this, t));
+        LinearLayout two = Ui.row(this);
+        View map = Ui.btn(this, "🗺  Ver en mapa", Ui.GREY, v -> {
             if (!dHas) { Ui.toast(this, "Primero elige un destino."); return; }
             DestPicker.showOnMap(this, dName, dLat, dLng);
-        }));
-        root.addView(Ui.btn(this, "⭐  Guardar destino como frecuente", Ui.GREY, v -> savePlace()));
-        root.addView(Ui.hint(this, "Tip: en Google Maps o Waze toca \"Compartir\" y elige RutaSegura."));
-
-        root.addView(Ui.title(this, "¿Cómo vas?"));
-        howSp = spinner(HOW_LBL);
-        root.addView(howSp);
-        root.addView(Ui.hint(this, Route.enabled(this)
-                ? "Se traza la ruta por calles (OpenStreetMap). Si te sales de ella más de " + Store.i(this, Store.C_CORR_M, 150)
-                  + " m, se te pide el código. En micro/bus el margen es el doble."
-                : "Ruta por calles desactivada en Configuración: se vigila la distancia al destino."));
+        });
+        View save = Ui.btn(this, "💾  Guardar lugar", Ui.GREY, v -> savePlace());
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, -2, 1f);
+        a.rightMargin = Ui.dp(this, 5);
+        LinearLayout.LayoutParams bb = new LinearLayout.LayoutParams(0, -2, 1f);
+        bb.leftMargin = Ui.dp(this, 5);
+        two.addView(map, a);
+        two.addView(save, bb);
+        root.addView(two);
+        root.addView(Ui.hint(this, "💡 En Google Maps o Waze toca \"Compartir\" y elige RutaSegura."));
 
         stayBox = new CheckBox(this);
         stayBox.setText("Ya estoy en el lugar: avisar si salgo de aquí");
         stayBox.setTextSize(15);
+        stayBox.setTextColor(Ui.NAVY);
+        stayBox.setButtonTintList(android.content.res.ColorStateList.valueOf(Ui.BLUE));
         root.addView(stayBox);
 
-        root.addView(Ui.title(this, "3. Horarios"));
-        root.addView(Ui.text(this, "¿En cuánto llegas? (si no llegas a esa hora + 15 min, se te pide el código). " +
-                "La automática usa el tiempo de la ruta + 30 % + 10 min.", 14, false));
-        etaSp = spinner(ETA_LBL);
-        root.addView(etaSp);
-        root.addView(Ui.text(this, "Recordarme volver a casa:", 14, false));
-        retSp = spinner(RET_LBL);
-        root.addView(retSp);
+        root.addView(Ui.step(this, 3, "¿Cómo vas?"));
+        root.addView(Ui.chips(this, HOW_LBL, 0, 4, k -> selHow = k));
+        root.addView(Ui.hint(this, Route.enabled(this)
+                ? "Trazamos tu ruta por calles. Si te sales más de " + Store.i(this, Store.C_CORR_M, 150)
+                  + " m, te pedimos tu código (en micro, el doble)."
+                : "Ruta por calles desactivada: se vigila la distancia al destino."));
 
-        root.addView(Ui.title(this, "4. Código de esta salida"));
-        root.addView(Ui.hint(this, "Lo ingresarás cada vez que te desvíes. Se envía por SMS a tus tutores. " +
-                "Puedes usar tu código personal o uno nuevo (4 a 6 dígitos). Tu código personal también sirve siempre."));
+        root.addView(Ui.step(this, 4, "Horarios"));
+        root.addView(Ui.text(this, "¿En cuánto llegas?", 15, true));
+        root.addView(Ui.chips(this, ETA_LBL, 0, 4, k -> selEta = k));
+        root.addView(Ui.hint(this, "⚡ Auto calcula la hora según tu ruta. Si no llegas a tiempo, te pedimos el código."));
+        TextView rt = Ui.text(this, "Recordarme volver a casa", 15, true);
+        rt.setPadding(0, Ui.dp(this, 12), 0, 0);
+        root.addView(rt);
+        root.addView(Ui.chips(this, RET_LBL, 0, 7, k -> selRet = k));
+
+        root.addView(Ui.step(this, 5, "Tu código de esta salida"));
+        root.addView(Ui.hint(this, "Lo ingresarás si te desvías. Tus tutores también lo reciben. 4 a 6 dígitos; tu código personal sirve siempre."));
         code1 = Ui.pin(this, "Código");
         code2 = Ui.pin(this, "Repite el código");
         root.addView(code1);
@@ -144,20 +148,18 @@ public class TripActivity extends Activity {
                     .setNegativeButton("Otro", null).show();
         }));
 
-        TextView sum = Ui.hint(this, "\nAl activar: tus tutores reciben un SMS con tu destino y el código. " +
-                "Si te sales de la ruta, te alejas del destino, te detienes mucho rato, sales del lugar, apagas la ubicación o no llegas a tiempo, " +
-                "se les envía tu ubicación (Google Maps y Waze) y se te pide el código. Si no lo ingresas en " +
-                Trip.confMin(this) + " min, se activa la alerta.");
-        root.addView(sum);
-        root.addView(Ui.btn(this, "✔  Activar seguimiento", Ui.GREEN, v -> activate()));
-    }
-
-    private Spinner spinner(String[] items) {
-        Spinner s = new Spinner(this);
-        ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, items);
-        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        s.setAdapter(ad);
-        return s;
+        LinearLayout sum = Ui.col(this);
+        Ui.card(sum, Ui.BG_BLUE);
+        sum.addView(Ui.text(this, "🛡️  Qué pasa al activar", 15, true));
+        sum.addView(Ui.hint(this, "Tus tutores reciben tu destino y tu código. Si te sales de la ruta, te detienes mucho, " +
+                "apagas la ubicación o no llegas a tiempo, reciben tu ubicación (Google Maps y Waze) y te pedimos el código. " +
+                "Si no lo ingresas en " + Trip.confMin(this) + " min, se activa la alerta."));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+        sl.topMargin = Ui.dp(this, 18);
+        root.addView(sum, sl);
+        View go = Ui.btn(this, "🛡️   Activar seguimiento", Ui.GREEN, v -> activate());
+        root.addView(go);
+        Ui.animChildren(root);
     }
 
     private void setDest(String name, double lat, double lng) {
@@ -167,8 +169,11 @@ public class TripActivity extends Activity {
         dHas = true;
         dIsHome = Store.b(this, Store.C_HOME_HAS, false)
                 && Geo.dist(lat, lng, Store.d(this, Store.C_HOME_LAT), Store.d(this, Store.C_HOME_LNG)) < 60;
-        destView.setText("📍 " + name + "\n" + Geo.coord(lat) + ", " + Geo.coord(lng));
+        destView.setText("✅  " + name + "\n" + Geo.coord(lat) + ", " + Geo.coord(lng));
+        destView.setTextColor(0xFF15803D);
         Ui.card(destView, Ui.BG_GREEN);
+        destView.setScaleX(0.96f); destView.setScaleY(0.96f);
+        destView.animate().scaleX(1f).scaleY(1f).setDuration(220).start();
     }
 
     private void savePlace() {
@@ -185,12 +190,12 @@ public class TripActivity extends Activity {
     }
 
     private void activate() {
-        int t = types.getCheckedRadioButtonId() - 1000;
-        if (t < 0 || t >= TYPES.length) { Ui.toast(this, "Elige a dónde vas."); return; }
-        if (!dHas) { Ui.toast(this, "Elige el destino."); return; }
+        int t = selType;
+        if (t < 0 || t >= TYPES.length) { Ui.toast(this, "Elige a dónde vas."); Ui.shake(typeChips); return; }
+        if (!dHas) { Ui.toast(this, "Elige el destino."); Ui.shake(destView); return; }
         String c1 = code1.getText().toString().trim(), c2 = code2.getText().toString().trim();
-        if (!c1.matches("\\d{4,6}")) { Ui.toast(this, "El código debe tener entre 4 y 6 dígitos."); return; }
-        if (!c1.equals(c2)) { Ui.toast(this, "Los códigos no coinciden."); return; }
+        if (!c1.matches("\\d{4,6}")) { Ui.toast(this, "El código debe tener entre 4 y 6 dígitos."); Ui.shake(code1); return; }
+        if (!c1.equals(c2)) { Ui.toast(this, "Los códigos no coinciden."); Ui.shake(code2); return; }
         String duress = Store.s(this, Store.C_DURESS, "");
         if (!duress.isEmpty() && Store.hash(c1).equals(duress)) {
             Ui.toast(this, "Ese es tu código de coacción. Usa otro código."); return;
@@ -201,12 +206,12 @@ public class TripActivity extends Activity {
             return;
         }
         boolean stay = stayBox.isChecked() && !dIsHome;
-        int etaM = ETA_MIN[Math.max(0, etaSp.getSelectedItemPosition())];
-        int retH = RET_H[Math.max(0, retSp.getSelectedItemPosition())];
+        int etaM = ETA_MIN[selEta];
+        int retH = RET_H[selRet];
         long now = System.currentTimeMillis();
         boolean etaAuto = etaM < 0;
         long eta = (!stay && etaM > 0) ? now + etaM * 60000L : 0;
-        String profile = HOW_PROF[Math.max(0, howSp.getSelectedItemPosition())];
+        String profile = HOW_PROF[selHow];
         long ret = retH > 0 ? now + retH * 3600000L : 0;
         String type = TYPES[t];
         String missing = Perms.missing(this);

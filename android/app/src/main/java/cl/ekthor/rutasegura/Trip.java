@@ -31,7 +31,7 @@ final class Trip {
             MLAT = "t_mlat", MLNG = "t_mlng", MTIME = "t_mtime", STATE = "t_state", DEADLINE = "t_deadline",
             REASON = "t_reason", ATTEMPTS = "t_attempts", SILENT = "t_silent", HIDDEN = "t_hidden", SOS = "t_sos",
             DEVS = "t_devs", LAST_CHECKIN = "t_lastCheckin", LAST_ALERT = "t_lastAlert", LOW_BAT = "t_lowBat",
-            NO_GPS = "t_noGps", LOC_OFF = "t_locOff", ETA_AUTO = "t_etaAuto";
+            NO_GPS = "t_noGps", LOC_OFF = "t_locOff", ETA_AUTO = "t_etaAuto", D0 = "t_d0";
 
     // ---- Consultas ----
     static boolean active(Context c) { return Store.b(c, ACTIVE, false); }
@@ -217,6 +217,7 @@ final class Trip {
         float d = Geo.dist(lat, lng, Store.d(c, DLAT), Store.d(c, DLNG));
         String mode = mode(c);
         if (RUTA.equals(mode)) {
+            if (Store.f(c, D0, -1f) < 0) Store.putF(c, D0, d);
             if (d <= arrM(c)) { arrive(c); return; }
             if (Route.has(c)) {
                 // Ruta por calles: vigilar el corredor (2 lecturas seguidas fuera, para evitar saltos del GPS)
@@ -492,7 +493,7 @@ final class Trip {
                 .putLong(DLAT, Double.doubleToRawLongBits(lat)).putLong(DLNG, Double.doubleToRawLongBits(lng))
                 .putBoolean(IS_HOME, isHome).putString(MODE, RUTA).putFloat(MIN_DIST, -1f)
                 .putLong(MTIME, System.currentTimeMillis()).putLong(ETA, 0).putBoolean(ETA_WARNED, false)
-                .putBoolean(ETA_AUTO, true).commit();
+                .putBoolean(ETA_AUTO, true).putFloat(D0, -1f).commit();
         Route.reset(c);
         Sms.sendAll(c, "RutaSegura: " + Store.name(c) + " cambio su destino a " + name + "." + locBlock(c));
         Store.log(c, "Nuevo destino: " + name);
