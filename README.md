@@ -51,6 +51,20 @@ Solo quien sabe el código puede confirmar, cancelar alertas o terminar el segui
 | 💬 WhatsApp / 📞 Llamar | Compartir ubicación por WhatsApp y llamar a un tutor en un toque. |
 | 📒 Bitácora | Registro de inicios, desvíos, códigos, alertas y SMS, para compartir. |
 
+## Servidor (Cloudflare Workers + D1)
+
+Capa extra que se publica sola desde GitHub Actions (`server/`). Si el servidor o internet fallan, la app funciona igual que sin él.
+
+- **Bot oficial de Telegram** (`@rutasegurasiempre_bot`): los tutores tocan un link y "Iniciar"; nadie crea bots propios.
+- **Teléfono sin reportes**: durante una salida la app reporta cada 2 min (cada 30 s en desvío o alerta). Si pasan 12 min sin reportes, el servidor avisa a los tutores con la última ubicación; si vuelve, también avisa.
+- **Mapa en vivo**: los avisos traen un link privado con la ubicación y el recorrido (se actualiza cada 20 s y vence al terminar la salida).
+- **"ubicación"**: el tutor se lo escribe al bot y recibe dónde está su contacto.
+- **Salidas gratis**: el contador queda en el servidor (no se reinicia al reinstalar).
+- **SMS desde el servidor** (opcional): agregar los secretos `TWILIO_SID`, `TWILIO_TOKEN`, `TWILIO_FROM`.
+- **Privacidad**: se guarda solo la salida activa; todo se borra 24 h después de terminada.
+
+Secretos del repositorio: `CLOUDFLARE_API_TOKEN` (plantilla "Edit Cloudflare Workers" + permiso D1 Escritura), `CLOUDFLARE_ACCOUNT_ID`, `TELEGRAM_BOT_TOKEN`. El log de cada despliegue queda en la rama `server-log`.
+
 ## Avisos por Telegram (recomendado)
 
 API oficial y gratuita de Telegram, con un **bot propio** del usuario (no se llena ni depende de terceros):
