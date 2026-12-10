@@ -76,6 +76,30 @@ No hace falta servidor: la app del teléfono usa la API del bot directamente (ne
 El tutor no necesita tener la app.
 Los códigos se guardan cifrados (hash SHA-256), nunca en texto plano.
 
+## Suscripción (Google Play)
+
+La versión de Google Play se cobra por suscripción mensual con el sistema de pagos de Google. La versión de GitHub (`RutaSegura.apk`) es para pruebas y no cobra.
+
+| Fase | Precio | Duración |
+| --- | --- | --- |
+| Prueba gratis (opcional) | $0 | 7 días |
+| Bienvenida | $1.000 al mes | 6 meses |
+| Plan normal | $1.990 al mes | Hasta que el usuario cancele |
+
+Reglas de seguridad: la suscripción solo se exige para **iniciar** una salida. Una salida activa nunca se corta, y el **SOS**, confirmar con el código y terminar el seguimiento funcionan siempre, con o sin suscripción.
+
+**Configurar en Play Console** (Monetizar con Play → Productos → Suscripciones):
+
+1. Crear la suscripción con ID de producto **`rutasegura_premium`**.
+2. Agregar un plan base con ID **`mensual`**: renovación automática, período de 1 mes, precio **$1.990 CLP**. Activarlo.
+3. En ese plan base, agregar una oferta con ID **`bienvenida`**, de elegibilidad "Adquisición de nuevos clientes":
+   - Fase 1 (opcional): prueba gratis de 7 días.
+   - Fase 2: precio introductorio de pagos múltiples, **$1.000 CLP** durante **6** períodos de facturación.
+   - Activarla. Al terminar, la suscripción se renueva sola a $1.990.
+4. Subir `RutaSegura-GooglePlay.aab` (de Releases) a una prueba cerrada y probar la compra con las cuentas de prueba de licencias (Configuración → Pruebas de licencias).
+
+La app elige sola la oferta de bienvenida si el usuario la puede usar; si ya la usó antes, muestra el plan normal. El texto de precios se arma con lo que devuelve Google Play, así que lo que se configure en Play Console es lo que ve el usuario.
+
 ## Instalación
 
 1. Descarga el APK desde el link de arriba y ábrelo en el teléfono (permite "Instalar apps desconocidas").

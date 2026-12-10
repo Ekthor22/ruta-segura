@@ -25,7 +25,7 @@ public class MainActivity extends Activity {
 
     /** Solo actualiza la tarjeta de estado; reconstruye la pantalla si cambió el estado. */
     private void refreshOnly() {
-        String key = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this);
+        String key = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this) + "|" + Billing.active(this);
         if (!key.equals(lastKey) || card == null) { render(); return; }
         if (Trip.visibleActive(this)) card.setText(statusText());
     }
@@ -60,6 +60,16 @@ public class MainActivity extends Activity {
         }
         h.removeCallbacks(refresh);
         h.post(refresh);
+        Billing.refresh(this, (ok, m) -> runOnUiThread(() -> { lastKey = ""; }));
+    }
+
+    /** Inicia una salida solo con suscripción activa (la de GitHub no la exige). */
+    private void startTrip(boolean quickHome) {
+        if (!Store.configured(this)) { startActivity(new Intent(this, SetupActivity.class)); return; }
+        if (!Billing.canStartTrip(this)) { startActivity(new Intent(this, PaywallActivity.class)); return; }
+        Intent i = new Intent(this, TripActivity.class);
+        if (quickHome) i.putExtra("quickHome", true);
+        startActivity(i);
     }
 
     @Override protected void onPause() {
@@ -74,7 +84,7 @@ public class MainActivity extends Activity {
 
     private void render() {
         root.removeAllViews();
-        lastKey = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this);
+        lastKey = Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|" + Store.name(this) + "|" + Billing.active(this);
         TextView t = Ui.text(this, "RutaSegura", 26, true);
         t.setTextColor(Ui.BLUE);
         root.addView(t);
@@ -111,14 +121,16 @@ public class MainActivity extends Activity {
 
         root.addView(Ui.title(this, active ? "Seguimiento" : "Salir"));
         if (!active) {
-            root.addView(Ui.btn(this, "▶  Iniciar salida", Ui.GREEN, v -> {
-                if (!Store.configured(this)) { startActivity(new Intent(this, SetupActivity.class)); return; }
-                startActivity(new Intent(this, TripActivity.class));
-            }));
+            root.addView(Ui.btn(this, "▶  Iniciar salida", Ui.GREEN, v -> startTrip(false)));
             root.addView(Ui.btn(this, "🏠  Voy a casa (rápido)", Ui.TEAL, v -> {
                 if (!Store.b(this, Store.C_HOME_HAS, false)) { Ui.toast(this, "Primero guarda tu Casa en Configuración."); return; }
-                startActivity(new Intent(this, TripActivity.class).putExtra("quickHome", true));
+                startTrip(true);
             }));
+            if (Billing.required() && !Billing.active(this)) {
+                TextView s = Ui.text(this, "Para iniciar salidas necesitas la suscripción. El SOS funciona siempre.", 14, false);
+                Ui.card(s, Ui.BG_ORANGE);
+                root.addView(s);
+            }
         } else {
             if (!Trip.VERIFY.equals(st) && !Trip.ALERT.equals(st)) {
                 root.addView(Ui.btn(this, "✔  Ingresar código", Ui.BLUE, v -> openVerify(VerifyActivity.M_CONFIRM)));
@@ -150,6 +162,10 @@ public class MainActivity extends Activity {
         root.addView(Ui.btn(this, "📍  Enviar mi ubicación a tutores", Ui.BLUE, v -> sendLocationSms()));
         root.addView(Ui.btn(this, "💬  Compartir ubicación por WhatsApp", 0xFF25D366, v -> shareWhatsApp()));
         root.addView(Ui.btn(this, "📞  Llamar a un tutor", Ui.BLUE, v -> callTutor()));
+        if (Billing.required()) {
+            root.addView(Ui.btn(this, Billing.active(this) ? "⭐  Mi suscripción (activa)" : "⭐  Suscribirme",
+                    Ui.GREEN, v -> startActivity(new Intent(this, PaywallActivity.class))));
+        }
         root.addView(Ui.btn(this, "📒  Bitácora", Ui.GREY, v -> startActivity(new Intent(this, LogActivity.class))));
         root.addView(Ui.btn(this, "⚙  Configuración", Ui.GREY, v -> {
             if (Trip.visibleActive(this)) { Ui.toast(this, "Termina el seguimiento para cambiar la configuración."); return; }

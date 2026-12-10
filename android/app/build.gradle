@@ -4,17 +4,24 @@ plugins {
 
 def vCode = (project.findProperty('vc') ?: '1').toString().toInteger()
 def vName = (project.findProperty('vn') ?: '1.0.0').toString()
+// play=true: versión para Google Play (exige suscripción). La de GitHub (testers) no la exige.
+def forPlay = (project.findProperty('play') ?: 'false').toString() == 'true'
 
 android {
     namespace 'cl.ekthor.rutasegura'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId 'cl.ekthor.rutasegura'
         minSdk 26
-        targetSdk 34
+        targetSdk 36
         versionCode vCode
         versionName vName
+        buildConfigField 'boolean', 'REQUIRE_SUB', forPlay ? 'true' : 'false'
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     // La llave de firma NO está en el repositorio: el workflow la entrega por variables de entorno.
@@ -49,4 +56,7 @@ android {
     }
 }
 
-// Sin dependencias externas: solo la API de Android.
+dependencies {
+    // Única dependencia: cobro de la suscripción con Google Play
+    implementation 'com.android.billingclient:billing:8.0.0'
+}

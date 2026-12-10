@@ -62,6 +62,11 @@
             android:turnScreenOn="true" />
 
         <activity
+            android:name=".PaywallActivity"
+            android:exported="false"
+            android:label="Suscripción" />
+
+        <activity
             android:name=".LogActivity"
             android:exported="false"
             android:label="Bitácora" />

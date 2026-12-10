@@ -43,6 +43,7 @@ final class Ui {
     static LinearLayout page(Activity a) {
         ScrollView sv = new ScrollView(a);
         sv.setFillViewport(true);
+        sv.setFitsSystemWindows(true);   // Android 15+: pantalla de borde a borde
         LinearLayout root = col(a);
         int p = dp(a, 16);
         root.setPadding(p, p, p, dp(a, 40));

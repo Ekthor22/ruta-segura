@@ -25,7 +25,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
 
       # Llave de firma estable (para instalar actualizaciones encima): 1° secreto del repo, 2° caché de Actions
       - name: Llave de firma desde secreto
@@ -71,9 +71,13 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          gradle -p android assembleRelease -Pvc=${{ github.run_number }} -Pvn=${{ steps.v.outputs.vn }} --stacktrace 2>&1 | tee build.log
+          # APK libre (GitHub, testers: no exige suscripción)
+          gradle -p android assembleRelease -Pplay=false -Pvc=${{ github.run_number }} -Pvn=${{ steps.v.outputs.vn }} --stacktrace 2>&1 | tee build.log
           cp android/app/build/outputs/apk/release/app-release.apk RutaSegura.apk
-          ls -la RutaSegura.apk
+          # AAB para Google Play (exige suscripción)
+          gradle -p android bundleRelease -Pplay=true -Pvc=${{ github.run_number }} -Pvn=${{ steps.v.outputs.vn }} --stacktrace 2>&1 | tee -a build.log
+          cp android/app/build/outputs/bundle/release/app-release.aab RutaSegura-GooglePlay.aab
+          ls -la RutaSegura.apk RutaSegura-GooglePlay.aab
 
       - name: Publicar en Releases
         uses: softprops/action-gh-release@v2
@@ -83,7 +87,10 @@ jobs:
           body: |
             Descarga directa (siempre la última): https://github.com/${{ github.repository }}/releases/latest/download/RutaSegura.apk
             Instalar: abrir el archivo en el teléfono y permitir "Instalar apps desconocidas" para el navegador o Mis archivos.
-          files: RutaSegura.apk
+            RutaSegura.apk = versión de prueba sin suscripción. RutaSegura-GooglePlay.aab = archivo para subir a Play Console (exige suscripción).
+          files: |
+            RutaSegura.apk
+            RutaSegura-GooglePlay.aab
           make_latest: true
 
       - name: Guardar el log si falla (rama ci-log)

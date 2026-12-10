@@ -46,6 +46,11 @@ public class TripActivity extends Activity {
             finish();
             return;
         }
+        if (!Billing.canStartTrip(this)) {
+            startActivity(new Intent(this, PaywallActivity.class));
+            finish();
+            return;
+        }
         if (Trip.visibleActive(this)) {
             Ui.toast(this, "Ya hay un seguimiento activo. Para cambiar el destino usa \"Cambiar destino\".");
             finish();
