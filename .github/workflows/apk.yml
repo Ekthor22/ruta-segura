@@ -32,6 +32,7 @@ jobs:
           TWILIO_SID: ${{ secrets.TWILIO_SID }}
           TWILIO_TOKEN: ${{ secrets.TWILIO_TOKEN }}
           TWILIO_FROM: ${{ secrets.TWILIO_FROM }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
         run: bash server/deploy.sh 2>&1 | tee server.log; exit ${PIPESTATUS[0]}
       - name: Guardar el log del servidor (rama server-log)
         if: always()
@@ -50,6 +51,8 @@ jobs:
     needs: server
     if: always()
     runs-on: ubuntu-latest
+    env:
+      HAS_PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -127,6 +130,20 @@ jobs:
             RutaSegura.apk
             RutaSegura-GooglePlay.aab
           make_latest: true
+
+      # Subida automática a Google Play (prueba cerrada). Se activa sola cuando existe el secreto
+      # PLAY_SERVICE_ACCOUNT_JSON. La PRIMERA subida del AAB debe hacerse a mano en Play Console.
+      - name: Subir a Google Play (prueba cerrada)
+        if: ${{ env.HAS_PLAY == 'true' }}
+        continue-on-error: true
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: cl.ekthor.rutasegura
+          releaseFiles: RutaSegura-GooglePlay.aab
+          track: ${{ vars.PLAY_TRACK || 'alpha' }}
+          status: ${{ vars.PLAY_STATUS || 'draft' }}
+          releaseName: ${{ steps.v.outputs.vn }}
 
       - name: Guardar el log si falla (rama ci-log)
         if: failure()

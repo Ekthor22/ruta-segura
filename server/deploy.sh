@@ -56,7 +56,7 @@ if [ -n "${TELEGRAM_BOT_TOKEN:-}" ]; then
 else
   echo "AVISO: falta el secreto TELEGRAM_BOT_TOKEN: el bot central de Telegram queda desactivado."
 fi
-for k in TWILIO_SID TWILIO_TOKEN TWILIO_FROM; do
+for k in TWILIO_SID TWILIO_TOKEN TWILIO_FROM CONTACT_EMAIL; do
   v="${!k:-}"; [ -n "$v" ] && printf '%s' "$v" | $W secret put "$k" >/dev/null && echo "$k ok"
 done
 echo "== Prueba"

@@ -147,6 +147,8 @@ async function route(req, env) {
   if (req.method === "OPTIONS") return json({ ok: true });
   if (p === "/" || p === "") return new Response("RutaSegura OK", { headers: { "content-type": "text/plain; charset=utf-8" } });
 
+  if (p === "/privacidad" || p === "/privacy") return privacyPage(env);
+
   if (p === "/api/config") {
     return json({ ok: true, bot: await botUser(env), sms: smsEnabled(env), deadMin: DEAD_MIN });
   }
@@ -389,4 +391,41 @@ async function load(){
 load();setInterval(load,20000);
 </script></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+}
+
+// ---------- política de privacidad (requerida por Google Play) ----------
+function privacyPage(env) {
+  const mail = env.CONTACT_EMAIL || "el correo de contacto indicado en la ficha de RutaSegura en Google Play";
+  const html = `<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>RutaSegura · Política de privacidad</title>
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:24px;color:#0f172a;line-height:1.55;background:#f3f6fb}
+h1{color:#0b1f3a}h2{color:#1a56db;margin-top:28px}.box{background:#fff;border-radius:16px;padding:20px 24px;box-shadow:0 2px 10px #0001}</style>
+</head><body><div class="box">
+<h1>🛡️ RutaSegura — Política de privacidad</h1>
+<p>Vigente desde el 10 de diciembre de 2026. Responsable: Héctor Cortés Acuña, Talca, Chile. Contacto: ${mail}</p>
+<h2>1. Qué hace la app</h2>
+<p>RutaSegura acompaña tus salidas: vigila tu ruta hacia un destino y, si te desvías, te pide un código. Si no lo ingresas, usas el código de coacción o pulsas SOS, envía tu ubicación a las personas que tú elegiste como tutores.</p>
+<h2>2. Datos que usamos</h2>
+<ul>
+<li><b>Ubicación precisa, también en segundo plano</b>: solo mientras tienes una salida activa o un SOS. Es la función principal de la app.</li>
+<li><b>Nombre y teléfono de tus tutores</b>: se guardan en tu teléfono para poder avisarles.</li>
+<li><b>Tu nombre</b>: para que tus tutores sepan quién envía el aviso.</li>
+<li><b>Códigos</b>: se guardan cifrados (hash) solo en tu teléfono.</li>
+<li><b>SMS</b>: la app envía SMS de alerta a tus tutores solo si activas esa opción. No lee tus mensajes.</li>
+<li><b>Identificador anónimo del dispositivo</b>: para contar las salidas gratis y conectar los avisos de Telegram.</li>
+</ul>
+<h2>3. Qué se envía al servidor y por cuánto tiempo</h2>
+<p>Durante una salida activa, el servidor de RutaSegura (Cloudflare) recibe tu posición, batería y estado para mostrar el mapa en vivo a tus tutores y avisarles si tu teléfono deja de reportar. Estos datos se <b>borran automáticamente 24 horas después de terminar la salida</b>. Los avisos de Telegram se envían a los chats que tus tutores vincularon voluntariamente.</p>
+<h2>4. Con quién se comparten</h2>
+<p>Solo con los tutores que tú elegiste. No vendemos datos, no mostramos publicidad y no usamos tu ubicación para analítica ni marketing. Proveedores técnicos: Cloudflare (servidor), Telegram (mensajería), Google Play (pagos), OpenStreetMap/OSRM (cálculo de rutas: se envían el origen y el destino de la ruta).</p>
+<h2>5. Pagos</h2>
+<p>La suscripción se procesa en Google Play. RutaSegura no ve ni guarda datos de tu tarjeta.</p>
+<h2>6. Tus derechos y eliminación</h2>
+<p>Puedes borrar todos los datos locales desinstalando la app o desde Ajustes &gt; Apps &gt; RutaSegura &gt; Borrar datos. Para eliminar los datos del servidor (identificador y vínculos de Telegram) escribe a ${mail} y los eliminamos en un plazo máximo de 30 días.</p>
+<h2>7. Menores de edad</h2>
+<p>La app puede ser usada por adolescentes con la supervisión de sus padres o tutores. No recopilamos datos con fines comerciales.</p>
+<h2>8. Cambios</h2>
+<p>Si cambiamos esta política, publicaremos la nueva versión en esta misma dirección.</p>
+</div></body></html>`;
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
 }
