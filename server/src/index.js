@@ -14,6 +14,8 @@ const RATE_PER_HOUR = 60;       // máximo de avisos por dispositivo por hora
 const INVITE_MIN = 30;          // un código de invitación de tutor vale 30 minutos
 const INBOX_DAYS = 7;           // avisos guardados para el tutor con la app
 const MAX_TUTORS = 10;
+const AUDIO_MAX_CHUNKS = 400;   // ~66 min de audio de emergencia por salida (trozos de ~10 s)
+const AUDIO_MAX_BYTES = 400000; // tamaño máximo de un trozo
 
 export default {
   async fetch(req, env, ctx) {
@@ -160,7 +162,9 @@ async function route(req, env) {
 
   if (p === "/tg/hook" && req.method === "POST") return telegramHook(req, env, origin);
 
-  let m = p.match(/^\/v\/([A-Za-z0-9]{10,40})(\/data)?$/);
+  let m = p.match(/^\/v\/([A-Za-z0-9]{10,40})\/a\/(\d{1,6})$/);
+  if (m) return audioChunk(env, m[1], Number(m[2]));
+  m = p.match(/^\/v\/([A-Za-z0-9]{10,40})(\/data)?$/);
   if (m) return m[2] ? viewData(env, m[1]) : viewPage(m[1]);
 
   if (req.method !== "POST" || !p.startsWith("/api/")) return json({ ok: false, error: "no encontrado" }, 404);
@@ -323,6 +327,27 @@ async function route(req, env) {
     return json({ ok: true });
   }
 
+  // Audio de emergencia: el teléfono sube trozos de ~10 s mientras está activo el código de coacción
+  if (p === "/api/trip/audio") {
+    const t = await env.DB.prepare("SELECT id, ended FROM trips WHERE id = ? AND device = ?").bind(String(b.tripId || ""), d.id).first();
+    if (!t) return json({ ok: false, error: "salida no existe" }, 404);
+    const seq = Math.floor(Number(b.seq));
+    if (!(seq >= 0 && seq < 1000000)) return json({ ok: false, error: "seq" }, 400);
+    let bytes;
+    try {
+      const bin = atob(String(b.data || ""));
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } catch { return json({ ok: false, error: "audio" }, 400); }
+    if (!bytes.length || bytes.length > AUDIO_MAX_BYTES) return json({ ok: false, error: "tamaño" }, 413);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM audio WHERE trip = ?").bind(t.id).first();
+    if (n && n.n >= AUDIO_MAX_CHUNKS) return json({ ok: true, full: true });   // límite: se acepta y se descarta
+    const mime = /^audio\/[a-z0-9.+-]{2,20}$/.test(String(b.mime || "")) ? String(b.mime) : "audio/mp4";
+    await env.DB.prepare("INSERT OR REPLACE INTO audio (trip, seq, t, mime, data) VALUES (?, ?, ?, ?, ?)")
+      .bind(t.id, seq, Number(b.t) || Date.now(), mime, bytes).run();
+    return json({ ok: true });
+  }
+
   if (p === "/api/trip/end") {
     await env.DB.prepare("UPDATE trips SET ended = ? WHERE id = ? AND device = ?").bind(Date.now(), String(b.tripId || ""), d.id).run();
     return json({ ok: true });
@@ -421,6 +446,7 @@ async function cron(env) {
   const old = now - KEEP_HOURS * 3600000;
   await env.DB.prepare("UPDATE trips SET ended = ? WHERE ended = 0 AND started < ?").bind(now, now - MAX_TRIP_HOURS * 3600000).run();
   await env.DB.prepare("DELETE FROM points WHERE trip IN (SELECT id FROM trips WHERE ended > 0 AND ended < ?)").bind(old).run();
+  await env.DB.prepare("DELETE FROM audio WHERE trip IN (SELECT id FROM trips WHERE ended > 0 AND ended < ?)").bind(old).run();
   await env.DB.prepare("DELETE FROM trips WHERE ended > 0 AND ended < ?").bind(old).run();
   await env.DB.prepare("DELETE FROM links WHERE device IS NULL AND created < ?").bind(old).run();
   await env.DB.prepare("DELETE FROM invites WHERE created < ?").bind(now - INVITE_MIN * 60000).run();
@@ -438,6 +464,18 @@ async function viewData(env, view) {
     lat: t.lat, lng: t.lng, acc: t.acc, bat: t.bat, last: t.last_ping,
     state: t.silent ? "SILENT" : t.state, reason: t.reason, ended: t.ended,
     points: (pts.results || []).reverse().map((r) => [r.lat, r.lng]),
+    audio: ((await env.DB.prepare("SELECT seq, t FROM audio WHERE trip = ? ORDER BY seq").bind(t.id).all()).results || [])
+      .map((r) => [r.seq, r.t]),
+  });
+}
+
+async function audioChunk(env, view, seq) {
+  const t = await env.DB.prepare("SELECT id FROM trips WHERE view = ?").bind(view).first();
+  if (!t) return new Response("no existe", { status: 404 });
+  const a = await env.DB.prepare("SELECT mime, data FROM audio WHERE trip = ? AND seq = ?").bind(t.id, seq).first();
+  if (!a) return new Response("no existe", { status: 404 });
+  return new Response(new Uint8Array(a.data), {
+    headers: { "content-type": a.mime, "cache-control": "private, max-age=86400", "x-robots-tag": "noindex" },
   });
 }
 
@@ -456,7 +494,13 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Robo
 </style></head><body>
 <div id="map"></div>
 <div id="card"><div id="t">RutaSegura · cargando…</div><div id="s"></div>
-<div id="b"><a id="gm" style="background:#1a73e8" target="_blank">Google Maps</a><a id="wz" style="background:#33ccff" target="_blank">Waze</a></div></div>
+<div id="b"><a id="gm" style="background:#1a73e8" target="_blank">Google Maps</a><a id="wz" style="background:#33ccff" target="_blank">Waze</a></div>
+<div id="au" style="display:none;margin-top:10px;border-top:1px solid #eee;padding-top:10px">
+<div style="font-weight:700;color:#C62828">🎙 Audio de emergencia</div>
+<div id="aus" style="font-size:13px;color:#555;margin:4px 0 8px">Se escucha con unos 10–20 s de retraso.</div>
+<div id="b2" style="display:flex;gap:8px"><a href="#" id="live" style="flex:1;text-align:center;padding:9px;border-radius:10px;background:#C62828;color:#fff;text-decoration:none;font-weight:600;font-size:14px">▶ Escuchar en vivo</a>
+<a href="#" id="all" style="flex:1;text-align:center;padding:9px;border-radius:10px;background:#455A64;color:#fff;text-decoration:none;font-weight:600;font-size:14px">⏮ Desde el inicio</a></div>
+</div></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 var map=L.map('map',{zoomControl:false}).setView([-35.43,-71.66],14);
@@ -486,7 +530,29 @@ async function load(){
     if(d.dlat!=null&&!dest){dest=L.marker([d.dlat,d.dlng]).addTo(map).bindPopup(d.dest||'Destino');}
   }catch(e){}
 }
-load();setInterval(load,20000);
+// ---- Audio de emergencia: reproduce los trozos en orden y sigue con los nuevos ----
+var chunks=[],playing=false,next=0,player=new Audio();
+function ausText(t){document.getElementById('aus').textContent=t;}
+function playNext(){
+  if(!playing)return;
+  var c=null;for(var i=0;i<chunks.length;i++){if(chunks[i][0]>=next){c=chunks[i];break;}}
+  if(!c){ausText('🔴 En vivo · esperando el siguiente trozo…');setTimeout(playNext,3000);return;}
+  next=c[0]+1;player.src=location.pathname+'/a/'+c[0];
+  ausText('🔊 Reproduciendo audio de las '+hhmm(c[1]));
+  player.play().catch(function(){setTimeout(playNext,1000);});
+}
+player.onended=playNext;player.onerror=function(){setTimeout(playNext,1000);};
+function startAudio(fromStart){
+  if(!chunks.length){ausText('Aún no llega audio.');return;}
+  next=fromStart?0:chunks[Math.max(0,chunks.length-2)][0];playing=true;player.pause();playNext();
+}
+document.getElementById('live').onclick=function(e){e.preventDefault();startAudio(false);};
+document.getElementById('all').onclick=function(e){e.preventDefault();startAudio(true);};
+async function loadAudio(){
+  try{var r=await fetch(location.pathname+'/data',{cache:'no-store'});var d=await r.json();
+    if(d.ok&&d.audio&&d.audio.length){chunks=d.audio;document.getElementById('au').style.display='block';}}catch(e){}
+}
+load();setInterval(load,20000);loadAudio();setInterval(loadAudio,5000);
 </script></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 }
@@ -508,6 +574,7 @@ h1{color:#0b1f3a}h2{color:#1a56db;margin-top:28px}.box{background:#fff;border-ra
 <li><b>Ubicación precisa, también en segundo plano</b>: solo mientras tienes una salida activa o un SOS. Es la función principal de la app.</li>
 <li><b>Nombre y teléfono de tus tutores</b>: se guardan en tu teléfono para poder avisarles.</li>
 <li><b>Tu nombre</b>: para que tus tutores sepan quién envía el aviso.</li>
+<li><b>Audio del micrófono</b>: solo si ingresas tu código de coacción. Se graba en trozos cortos para que tus tutores lo escuchen casi en vivo desde el link privado del mapa, y se borra 24 horas después de terminada la salida. La app no usa el micrófono en ningún otro momento.</li>
 <li><b>Códigos</b>: se guardan cifrados (hash) solo en tu teléfono.</li>
 <li><b>SMS</b>: la app envía SMS de alerta a tus tutores solo si activas esa opción. No lee tus mensajes.</li>
 <li><b>Identificador anónimo del dispositivo</b>: para contar las salidas gratis y conectar los avisos de Telegram.</li>

@@ -69,3 +69,12 @@ CREATE TABLE IF NOT EXISTS inbox (
   created INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS inbox_tutor ON inbox(tutor_device, id);
+-- v4.2: audio de emergencia (código de coacción): trozos de ~10 s que el tutor escucha casi en vivo
+CREATE TABLE IF NOT EXISTS audio (
+  trip TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  t INTEGER NOT NULL,
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (trip, seq)
+);

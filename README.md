@@ -51,6 +51,18 @@ En Configuración → **Ruta Segura Go** se elige el modo:
 - Si se apaga el modo automático, los tutores reciben un aviso.
 - Requiere Casa guardada y ubicación **"Permitir todo el tiempo"**. Si la persona sale sin el celular, la app no puede detectarlo.
 
+## Audio de emergencia (código de coacción)
+
+Al ingresar el **código de coacción**, la app empieza a grabar el micrófono en trozos de 10 s y los sube al servidor.
+El tutor los escucha **casi en vivo (10–20 s de retraso)** en el mapa en vivo (botón **▶ Escuchar en vivo** o **⏮ Desde el inicio**);
+el tutor con la app tiene además el botón **🎧 Escuchar audio en vivo**.
+
+- Sin internet, los trozos esperan en el teléfono y se suben al volver la señal.
+- Tope de 60 min por salida; se detiene sola si se confirma con el código personal o termina la salida.
+- Se borra del servidor 24 h después de terminada la salida.
+- Requiere el permiso de **micrófono** (se pide al configurar el código de coacción) y el servidor activo.
+- Android muestra el indicador de micrófono en uso; la notificación de la app sigue discreta ("Sincronizando").
+
 ## Funciones de seguridad
 
 | Función | Qué hace |

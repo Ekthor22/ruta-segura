@@ -105,6 +105,10 @@ public class PersonActivity extends Activity {
             if (!trip.optString("reason").isEmpty() && !"NORMAL".equals(s)) hero.addView(Ui.hint(this, "Motivo: " + trip.optString("reason")));
 
             String view = trip.optString("view");
+            if ("SILENT".equals(s)) {
+                // Código de coacción: el audio se escucha casi en vivo en el mapa
+                hero.addView(Ui.btn(this, "🎧   Escuchar audio en vivo", 0xFFC62828, v -> open(view)));
+            }
             hero.addView(Ui.btn(this, "🗺   Ver mapa en vivo", Ui.BLUE, v -> open(view)));
             if (!trip.isNull("lat") && !trip.isNull("lng")) {
                 double lat = trip.optDouble("lat"), lng = trip.optDouble("lng");

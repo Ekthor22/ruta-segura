@@ -23,6 +23,7 @@ import android.os.PowerManager;
 public class TrackingService extends Service implements LocationListener {
 
     static final String A_SOS = "cl.ekthor.rutasegura.SOS";
+    static final String A_AUDIO = "cl.ekthor.rutasegura.AUDIO";
     private static final long TICK_MS = 20000;
 
     private Handler handler;
@@ -30,6 +31,8 @@ public class TrackingService extends Service implements LocationListener {
     private boolean listening;
     private PowerManager.WakeLock wakeLock;
     private BroadcastReceiver sysRx;
+    private AudioRec audio;
+    private boolean micFg;     // el servicio tiene permiso de usar el micrófono en segundo plano
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -37,6 +40,7 @@ public class TrackingService extends Service implements LocationListener {
             try { Trip.onTick(TrackingService.this); } catch (Exception e) { Store.log(TrackingService.this, "Error: " + e); }
             if (!Trip.active(TrackingService.this)) { stopSelf(); return; }
             Notif.updateOngoing(TrackingService.this);
+            checkAudio();
             Telegram.pollAsync(TrackingService.this);   // bot propio: responde "ubicación" a los tutores
             Server.tick(TrackingService.this);          // servidor: reporte periódico (aviso si el teléfono se apaga)
             handler.postDelayed(this, TICK_MS);
@@ -52,18 +56,54 @@ public class TrackingService extends Service implements LocationListener {
         }
     }
 
+    /** Código de coacción: empezar a grabar audio. Se llama con la app en pantalla (Android lo exige para el micrófono). */
+    static void startAudio(Context c) {
+        try {
+            c.startForegroundService(new Intent(c, TrackingService.class).setAction(A_AUDIO));
+        } catch (Exception e) {
+            Store.log(c, "Audio de emergencia: " + e.getMessage());
+        }
+    }
+
+    /** Pasa a primer plano. Con mic=true pide también el micrófono; si Android no lo permite, sigue solo con ubicación. */
+    private void goForeground(Notification n, boolean mic) {
+        if (Build.VERSION.SDK_INT >= 30 && mic) {
+            try {
+                startForeground(Notif.ID_ONGOING, n,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+                micFg = true;
+                return;
+            } catch (Exception e) {
+                Store.log(this, "Audio de emergencia: Android no permitió el micrófono en segundo plano (" + e.getMessage() + ").");
+            }
+        }
+        micFg = false;
+        if (Build.VERSION.SDK_INT >= 29) startForeground(Notif.ID_ONGOING, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+        else startForeground(Notif.ID_ONGOING, n);
+    }
+
+    /** Cada tick: arranca o detiene la grabación según el estado, y sube los trozos pendientes. */
+    private void checkAudio() {
+        boolean want = AudioRec.wanted(this) && AudioRec.allowed(this);
+        if (want && !audio.running() && (micFg || Build.VERSION.SDK_INT < 30)) audio.start();
+        else if (!want && audio.running()) audio.stop();
+        audio.uploadAsync();
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         Notif.channels(this);
         handler = new Handler(Looper.getMainLooper());
+        audio = new AudioRec(this, handler);
         lm = (LocationManager) getSystemService(LOCATION_SERVICE);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent != null ? intent.getAction() : null;
         try {
             Notification n = Notif.ongoing(this);
-            if (Build.VERSION.SDK_INT >= 29) startForeground(Notif.ID_ONGOING, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
-            else startForeground(Notif.ID_ONGOING, n);
+            boolean mic = AudioRec.allowed(this) && (A_AUDIO.equals(action) || micFg || AudioRec.wanted(this));
+            goForeground(n, mic);
         } catch (Exception e) {
             Store.log(this, "No se pudo seguir en segundo plano: " + e.getMessage());
             Notif.info(this, "Abre RutaSegura", "Toca aquí para reanudar el seguimiento.", null);
@@ -71,7 +111,6 @@ public class TrackingService extends Service implements LocationListener {
             return START_NOT_STICKY;
         }
 
-        String action = intent != null ? intent.getAction() : null;
         if (A_SOS.equals(action)) Trip.sos(this);
 
         if (!Trip.active(this)) {
@@ -82,6 +121,7 @@ public class TrackingService extends Service implements LocationListener {
         startListening();
         acquireWakeLock();
         registerSystem();
+        if (A_AUDIO.equals(action)) checkAudio();
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, 3000);
         return START_STICKY;
@@ -155,6 +195,7 @@ public class TrackingService extends Service implements LocationListener {
 
     @Override public void onDestroy() {
         handler.removeCallbacks(tick);
+        if (audio != null) audio.stop();
         try { lm.removeUpdates(this); } catch (Exception ignored) {}
         listening = false;
         if (sysRx != null) { try { unregisterReceiver(sysRx); } catch (Exception ignored) {} sysRx = null; }

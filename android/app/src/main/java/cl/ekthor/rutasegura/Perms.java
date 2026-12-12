@@ -21,6 +21,7 @@ final class Perms {
 
     static final int REQ_BASE = 41;
     static final int REQ_BG = 42;
+    static final int REQ_MIC = 43;
 
     static String[] base() {
         List<String> l = new ArrayList<>();
@@ -46,6 +47,12 @@ final class Perms {
         return Build.VERSION.SDK_INT < 29 || granted(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION);
     }
 
+    /** Micrófono: solo hace falta si hay código de coacción (audio de emergencia para los tutores). */
+    static boolean mic(Context c) {
+        return Store.s(c, Store.C_DURESS, "").isEmpty() || !Server.enabled()
+                || granted(c, Manifest.permission.RECORD_AUDIO);
+    }
+
     static boolean battery(Context c) {
         PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         return pm == null || pm.isIgnoringBatteryOptimizations(c.getPackageName());
@@ -62,7 +69,7 @@ final class Perms {
     }
 
     static boolean all(Context c) {
-        return allBasic(c) && background(c) && battery(c) && fullScreen(c);
+        return allBasic(c) && background(c) && battery(c) && fullScreen(c) && mic(c);
     }
 
     /** Texto con lo que falta (vacío si está todo). */
@@ -74,6 +81,7 @@ final class Perms {
         if (!notifications(c)) sb.append("• Notificaciones\n");
         if (!battery(c)) sb.append("• Sin restricción de batería (para que no se cierre)\n");
         if (!fullScreen(c)) sb.append("• Alertas a pantalla completa\n");
+        if (!mic(c)) sb.append("• Micrófono (audio de emergencia con el código de coacción)\n");
         return sb.toString().trim();
     }
 
@@ -90,6 +98,17 @@ final class Perms {
                             "\"Permitir todo el tiempo\".")
                     .setPositiveButton("Continuar", (d, w) ->
                             a.requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ_BG))
+                    .setNegativeButton("Después", null)
+                    .show();
+            return;
+        }
+        if (!mic(a)) {
+            new AlertDialog.Builder(a)
+                    .setTitle("Audio de emergencia")
+                    .setMessage("Si ingresas tu código de coacción, RutaSegura grabará el audio para que tus tutores " +
+                            "escuchen casi en vivo qué está pasando. Permite el micrófono en la siguiente pantalla.")
+                    .setPositiveButton("Continuar", (d, w) ->
+                            a.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC))
                     .setNegativeButton("Después", null)
                     .show();
             return;

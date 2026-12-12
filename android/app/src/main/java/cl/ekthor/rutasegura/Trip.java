@@ -524,12 +524,15 @@ final class Trip {
         if (!duress.isEmpty() && h.equals(duress)) {
             long now = System.currentTimeMillis();
             Store.sp(c).edit().putString(STATE, ALERT).putBoolean(SILENT, true).putInt(ATTEMPTS, 0)
-                    .putLong(LAST_ALERT, now).commit();
+                    .putLong(LAST_ALERT, now).putBoolean(AudioRec.T_ON, true).commit();
             Notif.cancelVerify(c);
+            // Audio de emergencia: empieza ahora, mientras la app está en pantalla (Android lo exige)
+            if (active(c) && AudioRec.allowed(c)) TrackingService.startAudio(c);
             if (active(c)) {
                 Sms.sendAll(c, "EMERGENCIA SILENCIOSA RutaSegura: " + name + " ingreso su CODIGO DE COACCION. "
                         + "Puede estar en peligro y alguien lo/la obliga. Su telefono muestra que todo esta bien. "
                         + "No le escribas; llama a Carabineros (133) si no puedes ubicarlo/a." + locBlock(c)
+                        + (AudioRec.allowed(c) ? "\nSe esta grabando el audio: escuchalo casi en vivo en el mapa." : "")
                         + "\nSe enviara su ubicacion cada " + alertMin(c) + " min.");
                 Store.log(c, "Código de coacción ingresado (alerta silenciosa).");
                 Notif.updateOngoing(c);
