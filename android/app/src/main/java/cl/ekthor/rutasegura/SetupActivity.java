@@ -25,6 +25,9 @@ public class SetupActivity extends Activity {
     private CheckBox route;
     private EditText name, pin1, pin2, dur1, dur2, devM, arrM, stayM, confMin, stopMin, checkMin, alertMin;
     private CheckBox smsStart, smsArrive, batt, smsOn;
+    private EditText fenceM, nightFrom, nightTo;
+    private CheckBox nightOn;
+    private int fenceMode;
     private LinearLayout tutorsBox;
     private TextView homeView, tgStatus;
     private LinearLayout tgPersonal;
@@ -136,6 +139,19 @@ public class SetupActivity extends Activity {
         root.addView(Ui.btn(this, "🔎 Buscar dirección de casa", Ui.TEAL, v -> dp.search()));
         root.addView(Ui.btn(this, "🔗 Pegar link de Maps de mi casa", Ui.TEAL, v -> dp.paste()));
         root.addView(Ui.btn(this, "Lugares frecuentes guardados", Ui.GREY, v -> managePlaces()));
+
+        root.addView(Ui.title(this, "Ruta Segura Go: al salir de casa"));
+        root.addView(Ui.hint(this, "La app vigila el perímetro de tu casa, incluso cerrada. Al salir:\n" +
+                "• Preguntar: te pregunta \"¿Deseas activar Ruta Segura Go?\" (jóvenes y adultos).\n" +
+                "• Automático: el seguimiento se activa solo y tus tutores reciben el aviso al instante " +
+                "(niños o adultos mayores que pueden salir sin avisar). Termina solo al volver a casa.\n" +
+                "Necesita la casa guardada y la ubicación \"Permitir todo el tiempo\"."));
+        fenceMode = HomeFence.modeIndex(this);
+        root.addView(Ui.chips(this, HomeFence.LABELS, fenceMode, 3, idx -> fenceMode = idx));
+        fenceM = field(root, "Radio del perímetro de casa (m). Más grande = menos falsas alarmas (100–500)", Store.C_FENCE_M, 150);
+        nightOn = check(root, "Automático: aviso URGENTE a tutores si sale de noche (con alarma aunque estén en silencio)", Store.C_NIGHT_ON);
+        nightFrom = field(root, "Horario nocturno desde (hora, 0–23)", Store.C_NIGHT_FROM, 22);
+        nightTo = field(root, "Horario nocturno hasta (hora, 0–23)", Store.C_NIGHT_TO, 7);
 
         root.addView(Ui.title(this, "Ruta por calles (OSRM)"));
         route = check(root, "Trazar la ruta por calles al iniciar (OpenStreetMap, gratis; necesita internet al trazarla)", Store.C_ROUTE);
@@ -585,10 +601,35 @@ public class SetupActivity extends Activity {
         Store.putB(this, Store.C_SMS_ARRIVE, smsArrive.isChecked());
         Store.putB(this, Store.C_BATT, batt.isChecked());
         Store.putB(this, Store.C_SMS_ON, smsOn.isChecked());
+        saveFence();
         Store.log(this, "Configuración guardada (" + tutors.length() + " tutor(es)).");
         Ui.toast(this, "Configuración guardada.");
         if (!Perms.all(this)) Perms.next(this);
         else finish();
+    }
+
+    /** Guarda Ruta Segura Go y registra/quita la geocerca. Si se apaga el modo automático, avisa a los tutores. */
+    private void saveFence() {
+        String before = HomeFence.mode(this);
+        String now = HomeFence.MODES[Math.max(0, Math.min(fenceMode, HomeFence.MODES.length - 1))];
+        Store.put(this, Store.C_FENCE_MODE, now);
+        Store.putI(this, Store.C_FENCE_M, Ui.parseInt(fenceM, 150, 100, 500));
+        Store.putB(this, Store.C_NIGHT_ON, nightOn.isChecked());
+        Store.putI(this, Store.C_NIGHT_FROM, Ui.parseInt(nightFrom, 22, 0, 23));
+        Store.putI(this, Store.C_NIGHT_TO, Ui.parseInt(nightTo, 7, 0, 23));
+        if (!now.equals(before)) {
+            Store.log(this, "Ruta Segura Go: modo " + HomeFence.LABELS[HomeFence.modeIndex(this)] + ".");
+            if (HomeFence.AUTO.equals(before)) {
+                Sms.sendAll(this, "RutaSegura Go: " + Store.name(this) + " desactivo la activacion automatica al salir de casa.");
+            } else if (HomeFence.AUTO.equals(now)) {
+                Sms.sendAll(this, "RutaSegura Go: desde ahora, si " + Store.name(this)
+                        + " sale de casa, el seguimiento se activara solo y te avisaremos.");
+            }
+        }
+        if (!HomeFence.OFF.equals(now) && !Store.b(this, Store.C_HOME_HAS, false)) {
+            Ui.toast(this, "Ruta Segura Go necesita que guardes tu casa.");
+        }
+        HomeFence.sync(this);
     }
 
     @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) {

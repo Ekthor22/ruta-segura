@@ -35,6 +35,22 @@ https://github.com/Ekthor22/ruta-segura/releases/latest/download/RutaSegura.apk
 
 Solo quien sabe el código puede confirmar, cancelar alertas o terminar el seguimiento.
 
+## Ruta Segura Go: activación al salir de casa
+
+La app vigila una **geocerca** alrededor de Casa (Google Play services; funciona con la app cerrada y gasta poca batería).
+En Configuración → **Ruta Segura Go** se elige el modo:
+
+| Modo | Para quién | Qué pasa al salir del perímetro |
+|---|---|---|
+| Apagado | — | Nada. |
+| Preguntar | Jóvenes y adultos autónomos | Notificación "¿Deseas activar Ruta Segura Go?" → elige destino entre sus lugares frecuentes. |
+| Automático | Niños, adultos mayores con demencia | El seguimiento **se activa solo**, los tutores reciben el aviso con la ubicación y el mapa en vivo, y se reporta cada 10 min. Termina solo al volver a casa. |
+
+- **Horario nocturno** (por defecto 22:00–07:00): en modo automático el aviso a tutores es **ALERTA** (suena aunque estén en silencio) y se reporta cada 5 min.
+- **Radio** configurable (100–500 m, por defecto 150 m) para evitar falsas alarmas.
+- Si se apaga el modo automático, los tutores reciben un aviso.
+- Requiere Casa guardada y ubicación **"Permitir todo el tiempo"**. Si la persona sale sin el celular, la app no puede detectarlo.
+
 ## Funciones de seguridad
 
 | Función | Qué hace |

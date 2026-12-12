@@ -31,7 +31,7 @@ final class Trip {
             MLAT = "t_mlat", MLNG = "t_mlng", MTIME = "t_mtime", STATE = "t_state", DEADLINE = "t_deadline",
             REASON = "t_reason", ATTEMPTS = "t_attempts", SILENT = "t_silent", HIDDEN = "t_hidden", SOS = "t_sos",
             DEVS = "t_devs", LAST_CHECKIN = "t_lastCheckin", LAST_ALERT = "t_lastAlert", LOW_BAT = "t_lowBat",
-            NO_GPS = "t_noGps", LOC_OFF = "t_locOff", ETA_AUTO = "t_etaAuto", D0 = "t_d0";
+            NO_GPS = "t_noGps", LOC_OFF = "t_locOff", ETA_AUTO = "t_etaAuto", D0 = "t_d0", CHK_MIN = "t_chkMin";
 
     // ---- Consultas ----
     static boolean active(Context c) { return Store.b(c, ACTIVE, false); }
@@ -50,7 +50,10 @@ final class Trip {
     static int stayM(Context c) { return Store.i(c, Store.C_STAY_M, 200); }
     static int confMin(Context c) { return Store.i(c, Store.C_CONF_MIN, 3); }
     static int stopMin(Context c) { return Store.i(c, Store.C_STOP_MIN, 20); }
-    static int checkMin(Context c) { return Store.i(c, Store.C_CHECK_MIN, 0); }
+    static int checkMin(Context c) {
+        int t = Store.i(c, CHK_MIN, -1);     // la salida automática fija su propio intervalo
+        return t >= 0 ? t : Store.i(c, Store.C_CHECK_MIN, 0);
+    }
     static int alertMin(Context c) { return Math.max(1, Store.i(c, Store.C_ALERT_MIN, 3)); }
 
     static boolean hasFix(Context c) { return Store.l(c, FIX, 0) > 0; }
@@ -190,6 +193,53 @@ final class Trip {
         TrackingService.start(c);
     }
 
+    // ---- Ruta Segura Go: salida automática al dejar el perímetro de casa ----
+    static void startAuto(Context c, String type, boolean night) {
+        Store.clearPrefix(c, "t_");
+        long now = System.currentTimeMillis();
+        Store.sp(c).edit()
+                .putBoolean(ACTIVE, true)
+                .putString(TYPE, type)
+                .putString(DEST, "")
+                .putBoolean(HAS_DEST, false)
+                .putString(MODE, LIBRE)
+                .putString(CODE, "")
+                .putLong(START, now)
+                .putFloat(MIN_DIST, -1f)
+                .putLong(MTIME, now)
+                .putString(STATE, NORMAL)
+                .putLong(LAST_CHECKIN, now)
+                .putBoolean(HomeFence.T_AUTO, true)
+                .putInt(CHK_MIN, night ? 5 : 10)
+                .commit();
+        String name = Store.name(c);
+        String hora = Ui.hhmm(now);
+        final String msg = night
+                ? "🚨 ALERTA RutaSegura Go: " + name + " SALIO DE CASA en horario nocturno (" + hora + ") sin avisar. "
+                    + "Se activo solo el seguimiento. Llamalo/a o acude." + locBlock(c)
+                    + "\nSe enviara su ubicacion cada 5 min hasta que vuelva a casa."
+                : "RutaSegura Go: " + name + " salio de casa (" + hora + "). Se activo solo el seguimiento." + locBlock(c)
+                    + "\nSe enviara su ubicacion cada 10 min y te avisaremos cuando vuelva a casa.";
+        Server.tripStartAsync(c, () -> {
+            int n = Sms.sendAll(c, msg + Server.viewLine(c));
+            Store.log(c, "Ruta Segura Go: seguimiento automático" + (night ? " (nocturno, URGENTE)" : "")
+                    + ". Aviso a " + n + " tutor(es).");
+        });
+        Notif.info(c, "Ruta Segura Go activado", "Saliste de casa: tus tutores te acompañan. Termina solo al volver a casa.", null);
+        TrackingService.start(c);
+    }
+
+    /** Fin de la salida automática al volver a casa. */
+    static void autoBackHome(Context c) {
+        if (!active(c) || !Store.b(c, HomeFence.T_AUTO, false)) return;
+        if (!NORMAL.equals(state(c)) || discreet(c)) return;   // con alerta/SOS sigue hasta ingresar el código
+        Sms.sendAll(c, "RutaSegura Go: ✅ " + Store.name(c) + " volvio a casa (" + Ui.hhmm(System.currentTimeMillis())
+                + "). Seguimiento automatico terminado.");
+        Store.log(c, "Ruta Segura Go: volvió a casa. Seguimiento terminado.");
+        Notif.info(c, "De vuelta en casa ✓", "Avisamos a tus tutores. Seguimiento terminado.", null);
+        end(c);
+    }
+
     // ---- Ubicación ----
     static void onLocation(Context c, Location loc) {
         if (!active(c) || loc == null) return;
@@ -210,6 +260,15 @@ final class Trip {
             e.putLong(MLAT, Double.doubleToRawLongBits(lat)).putLong(MLNG, Double.doubleToRawLongBits(lng)).putLong(MTIME, now);
         }
         e.commit();
+
+        // Ruta Segura Go: respaldo por GPS de la vuelta a casa (por si la geocerca tarda)
+        if (Store.b(c, HomeFence.T_AUTO, false) && acc <= 80 && Store.b(c, Store.C_HOME_HAS, false)
+                && now - Store.l(c, START, now) > 3 * 60000L
+                && Geo.dist(lat, lng, Store.d(c, Store.C_HOME_LAT), Store.d(c, Store.C_HOME_LNG))
+                   <= Math.max(50f, HomeFence.radius(c) * 0.6f)) {
+            autoBackHome(c);
+            return;
+        }
 
         if (!hasDest(c) || acc > 80) return;
         if (!NORMAL.equals(state(c))) return;

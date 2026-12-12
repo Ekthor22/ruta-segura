@@ -41,6 +41,13 @@ final class Store {
     static final String C_TG_USER = "c_tgUser";
     static final String C_TG_OFFSET = "c_tgOffset";
     static final String C_CORR_M = "c_corrM";
+    // Ruta Segura Go: geocerca de casa
+    static final String C_FENCE_MODE = "c_fenceMode";
+    static final String C_FENCE_M = "c_fenceM";
+    static final String C_FENCE_OK = "c_fenceOk";
+    static final String C_NIGHT_ON = "c_nightOn";
+    static final String C_NIGHT_FROM = "c_nightFrom";
+    static final String C_NIGHT_TO = "c_nightTo";
     static final String LOG = "log";
 
     static SharedPreferences sp(Context c) {

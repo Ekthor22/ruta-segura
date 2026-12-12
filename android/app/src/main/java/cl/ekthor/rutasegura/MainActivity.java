@@ -71,6 +71,12 @@ public class MainActivity extends Activity {
         if (i != null && "home".equals(i.getStringExtra("action")) && Trip.visibleActive(this)) {
             startActivity(new Intent(this, VerifyActivity.class).putExtra("mode", VerifyActivity.M_HOME));
         }
+        // Ruta Segura Go: "¿Deseas activar?" tras salir de casa → elegir destino
+        if (i != null && "go".equals(i.getStringExtra("action")) && !Trip.active(this)) {
+            i.removeExtra("action");
+            Notif.nm(this).cancel(HomeFence.ID_ASK);
+            startTrip(false);
+        }
     }
 
     @Override protected void onResume() {
@@ -82,6 +88,7 @@ public class MainActivity extends Activity {
         h.post(refresh);
         Billing.refresh(this, (ok, m) -> runOnUiThread(() -> { lastKey = ""; }));
         Server.refreshAsync(this);
+        HomeFence.sync(this);
     }
 
     @Override protected void onPause() {
