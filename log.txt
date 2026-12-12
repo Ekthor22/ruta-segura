@@ -1,0 +1,78 @@
+== Base de datos D1
+D1: ccc548ef-d05b-43ff-a166-24647e9fdb5b
+
+ ⛅️ wrangler 4.173.1
+────────────────────
+Resource location: remote 
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1m⚠️ This process may take some time, during which your D1 database will be unavailable to serve queries.[0m
+
+
+🌀 Executing on remote database rutasegura (ccc548ef-d05b-43ff-a166-24647e9fdb5b):
+🌀 To execute on your local development database, remove the --remote flag from your wrangler command.
+Note: if the execution fails to complete, your DB will return to its original state and you can safely retry.
+├ Checking if file needs uploading
+│
+├ 🌀 Uploading ccc548ef-d05b-43ff-a166-24647e9fdb5b.6810152f222adc87.sql
+│ 🌀 Uploading complete.
+│
+🌀 Starting import...
+🌀 Processed 14 queries.
+🚣 Executed 14 queries in 2.13ms (1 rows read, 3 rows written)
+   Database is currently at bookmark 00000014-00000015-0000513f-827848200203b5bb7c4233381c41e617.
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 14,
+        "Rows read": 1,
+        "Rows written": 3,
+        "Database size (MB)": "0.11"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "00000014-00000015-0000513f-827848200203b5bb7c4233381c41e617",
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "ENAM",
+      "served_by_colo": "IAD",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 2.125
+      },
+      "duration": 2.125,
+      "changes": 0,
+      "last_row_id": 0,
+      "changed_db": true,
+      "size_after": 106496,
+      "rows_read": 1,
+      "rows_written": 3,
+      "num_tables": 9,
+      "total_attempts": 1
+    }
+  }
+]
+== Publicar worker
+
+ ⛅️ wrangler 4.173.1
+────────────────────
+
+Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md
+Total Upload: 37.44 KiB / gzip: 12.03 KiB
+Your Worker has access to the following bindings:
+Binding                  Resource         
+env.DB (rutasegura)      D1 Database      
+
+Uploaded rutasegura (1.84 sec)
+Deployed rutasegura triggers (0.41 sec)
+  https://rutasegura.rutasegura-cl.workers.dev
+  schedule: * * * * *
+Current Version ID: 91165ae7-a6d5-4bfa-8c7e-070e32cb5bae
+URL: https://rutasegura.rutasegura-cl.workers.dev
+== Secretos del worker
+PUBLIC_URL ok
+TELEGRAM_BOT_TOKEN ok
+{"ok":true,"result":true,"description":"Webhook is already set"}
+Webhook de Telegram configurado
+== Prueba
+{"ok":true,"bot":"rutasegurasiempre_bot","sms":false,"deadMin":12}
