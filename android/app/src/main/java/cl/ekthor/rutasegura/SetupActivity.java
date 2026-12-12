@@ -46,88 +46,68 @@ public class SetupActivity extends Activity {
         }
     }
 
+    /**
+     * Configuración en dos niveles: lo esencial en 5 pasos a la vista, y el resto plegado
+     * en "Opciones avanzadas" para quien quiera personalizar. Los valores por defecto ya funcionan.
+     */
     private void build() {
         LinearLayout root = Ui.page(this);
-        if (getIntent().getBooleanExtra("first", false)) {
-            TextView w = Ui.text(this, "Bienvenido a RutaSegura.\nConfigura tu nombre, al menos un tutor (familiar, pareja o amigo) " +
-                    "y tu código personal. Luego concede los permisos.", 15, false);
-            Ui.card(w, Ui.BG_GREEN);
-            root.addView(w);
-        }
+        TextView w = Ui.text(this, getIntent().getBooleanExtra("first", false)
+                ? "Bienvenido a Ruta Segura Go 👋\nSolo 5 pasos y quedas acompañado. Todo lo demás ya viene listo."
+                : "Lo esencial está aquí. Para ajustar distancias, tiempos y avisos, abre \"Opciones avanzadas\" al final.", 15, false);
+        Ui.card(w, Ui.BG_GREEN);
+        root.addView(w);
 
-        root.addView(Ui.title(this, "Tu nombre"));
-        name = Ui.edit(this, "Como te llamarán en los SMS", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        // ---- 1. Nombre ----
+        root.addView(Ui.step(this, 1, "¿Cómo te llamas?"));
+        name = Ui.edit(this, "Tu nombre (así te verán tus tutores)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         name.setText(Store.s(this, Store.C_NAME, ""));
         root.addView(name);
 
-        root.addView(Ui.title(this, "Bot de Telegram (avisos gratis)"));
-        tgStatus = Ui.text(this, "", 14, false);
-        root.addView(tgStatus);
-        renderTg();
-        tgPersonal = Ui.col(this);
-        root.addView(tgPersonal);
-        tgPersonal.addView(Ui.hint(this, "Una sola vez: 1) Toca \"Abrir BotFather\" en Telegram, envía /newbot, ponle un nombre " +
-                "(ej: RutaSegura Héctor) y un usuario terminado en bot (ej: rutasegura_hector_bot). 2) BotFather te da un TOKEN: " +
-                "cópialo y toca \"Pegar token\"."));
-        tgPersonal.addView(Ui.btn(this, "1. Abrir BotFather en Telegram", 0xFF229ED9, v -> {
-            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Telegram.BOTFATHER))); }
-            catch (Exception e) { Ui.toast(this, "Instala Telegram primero."); }
-        }));
-        tgPersonal.addView(Ui.btn(this, "2. Pegar token del bot", 0xFF229ED9, v -> pasteToken()));
-        renderTg();
-
+        // ---- 2. Tutores ----
+        root.addView(Ui.step(this, 2, "¿Quién te acompaña?"));
+        root.addView(Ui.hint(this, "Familia, pareja o amigos que recibirán tus avisos. Hasta 5."));
         if (Server.enabled()) {
-            root.addView(Ui.title(this, "Tutores con la app (recomendado)"));
             LinearLayout circ = Ui.col(this);
             Ui.card(circ, Ui.BG_GREEN);
             int n = Circle.appTutorCount(this);
             circ.addView(Ui.text(this, "👥  " + (n == 0 ? "Aún no tienes tutores con la app" : n + " tutor(es) con la app"), 15, true));
-            circ.addView(Ui.hint(this, "Tu tutor instala RutaSegura y recibe tus avisos como notificación, sin Telegram ni WhatsApp."));
-            circ.addView(Ui.btn(this, "🔗  Invitar tutor con un código", Ui.GREEN,
+            circ.addView(Ui.hint(this, "Recomendado: tu tutor instala Ruta Segura Go y recibe tus avisos al instante."));
+            circ.addView(Ui.btn(this, "🔗  Invitar con un código", Ui.GREEN,
                     v -> startActivity(new Intent(this, CircleActivity.class).putExtra("invite", true))));
             root.addView(circ);
         }
-
-        root.addView(Ui.title(this, "Tutores por mensaje"));
-        root.addView(Ui.hint(this, "Reciben tu código de cada salida y tu ubicación (Google Maps y Waze) cuando te desvías, " +
-                "por WhatsApp y/o SMS. Hasta 5. Toca \"WhatsApp\" en cada tutor para activar el envío automático."));
         tutorsBox = Ui.col(this);
         root.addView(tutorsBox);
         renderTutors();
-        root.addView(Ui.btn(this, "＋ Agregar desde contactos", Ui.BLUE, v -> pickContact()));
-        root.addView(Ui.btn(this, "＋ Agregar manualmente", Ui.BLUE, v -> addManual()));
-        root.addView(Ui.btn(this, "✉ Enviar aviso/prueba a tutores", Ui.GREY, v -> testSms()));
-        smsOn = check(root, "Enviar también por SMS (si tu teléfono lo permite)", Store.C_SMS_ON);
+        root.addView(Ui.btn(this, "＋ Agregar desde mis contactos", Ui.BLUE, v -> pickContact()));
 
-        root.addView(Ui.title(this, "Código personal"));
-        root.addView(Ui.hint(this, "4 a 6 dígitos. Solo tú lo sabes. Sirve para confirmar desvíos, cancelar alertas o SOS y terminar el seguimiento. " +
-                (Store.s(this, Store.C_PERSONAL, "").isEmpty() ? "" : "Déjalo vacío para mantener el actual.")));
-        pin1 = Ui.pin(this, "Código personal");
+        // ---- 3. Código personal (+ coacción, opcional y plegado) ----
+        root.addView(Ui.step(this, 3, "Tu código secreto"));
+        root.addView(Ui.hint(this, "4 a 6 dígitos que solo tú sabes. Lo usas para decir \"estoy bien\" y para terminar el seguimiento." +
+                (Store.s(this, Store.C_PERSONAL, "").isEmpty() ? "" : " Déjalo vacío para mantener el actual.")));
+        pin1 = Ui.pin(this, "Código");
         pin2 = Ui.pin(this, "Repite el código");
         root.addView(pin1);
         root.addView(pin2);
-
-        root.addView(Ui.title(this, "Código de coacción (opcional)"));
-        root.addView(Ui.hint(this, "Si alguien te obliga a ingresar el código, usa este: la pantalla dirá que todo está bien, " +
-                "pero tus tutores recibirán una EMERGENCIA SILENCIOSA y tu ubicación seguirá enviándose en secreto. " +
-                (Store.s(this, Store.C_DURESS, "").isEmpty() ? "Sin código de coacción." : "Ya tienes uno; déjalo vacío para mantenerlo.")));
-        root.addView(Ui.hint(this, "Con el código de coacción la app también toma fotos con la cámara frontal y graba el audio " +
-                "para tus tutores. Para que no te apaguen el teléfono, activa tú mismo el PIN para apagar: en Samsung, " +
-                "Ajustes › Seguridad y privacidad › Protección antirrobo / \"Bloquear red y seguridad\"; en otros Android 15, " +
-                "Ajustes › Seguridad › Protección antirrobo. Ninguna app puede activarlo por ti."));
+        boolean hasDuress = !Store.s(this, Store.C_DURESS, "").isEmpty();
+        LinearLayout duressBox = fold(root, hasDuress ? "🕵  Código de coacción: activo" : "🕵  Agregar código de coacción (opcional)", false);
+        duressBox.addView(Ui.hint(this, "Si alguien te obliga a apagar la app, escribe este código: la pantalla dirá que todo está bien, " +
+                "pero tus tutores recibirán una emergencia silenciosa con tu ubicación, fotos y audio."));
         dur1 = Ui.pin(this, "Código de coacción");
         dur2 = Ui.pin(this, "Repite el código de coacción");
-        root.addView(dur1);
-        root.addView(dur2);
-        if (!Store.s(this, Store.C_DURESS, "").isEmpty()) {
-            root.addView(Ui.btn(this, "Quitar código de coacción", Ui.GREY, v -> {
+        duressBox.addView(dur1);
+        duressBox.addView(dur2);
+        if (hasDuress) {
+            duressBox.addView(Ui.btn(this, "Quitar código de coacción", Ui.GREY, v -> {
                 Store.put(this, Store.C_DURESS, "");
                 Ui.toast(this, "Código de coacción eliminado.");
                 recreate();
             }));
         }
 
-        root.addView(Ui.title(this, "Casa"));
+        // ---- 4. Casa + Ruta Segura Go ----
+        root.addView(Ui.step(this, 4, "Tu casa"));
         homeView = Ui.text(this, "", 15, false);
         root.addView(homeView);
         renderHome();
@@ -139,50 +119,99 @@ public class SetupActivity extends Activity {
             renderHome();
             Ui.toast(this, "Casa guardada.");
         });
-        root.addView(Ui.btn(this, "📍 Estoy en casa: usar mi ubicación actual", Ui.TEAL, v -> dp.current("Casa")));
-        root.addView(Ui.btn(this, "🔎 Buscar dirección de casa", Ui.TEAL, v -> dp.search()));
-        root.addView(Ui.btn(this, "🔗 Pegar link de Maps de mi casa", Ui.TEAL, v -> dp.paste()));
-        root.addView(Ui.btn(this, "Lugares frecuentes guardados", Ui.GREY, v -> managePlaces()));
+        root.addView(Ui.btn(this, "📍 Estoy en casa: guardar aquí", Ui.TEAL, v -> dp.current("Casa")));
+        LinearLayout homeMore = fold(root, "Otra forma: buscar la dirección o pegar un link", false);
+        homeMore.addView(Ui.btn(this, "🔎 Buscar dirección", Ui.TEAL, v -> dp.search()));
+        homeMore.addView(Ui.btn(this, "🔗 Pegar link de Google Maps", Ui.TEAL, v -> dp.paste()));
 
-        root.addView(Ui.title(this, "Ruta Segura Go: al salir de casa"));
-        root.addView(Ui.hint(this, "La app vigila el perímetro de tu casa, incluso cerrada. Al salir:\n" +
-                "• Preguntar: te pregunta \"¿Deseas activar Ruta Segura Go?\" (jóvenes y adultos).\n" +
-                "• Automático: el seguimiento se activa solo y tus tutores reciben el aviso al instante " +
-                "(niños o adultos mayores que pueden salir sin avisar). Termina solo al volver a casa.\n" +
-                "Necesita la casa guardada y la ubicación \"Permitir todo el tiempo\"."));
+        root.addView(Ui.text(this, "Al salir de casa…", 16, true));
         fenceMode = HomeFence.modeIndex(this);
         root.addView(Ui.chips(this, HomeFence.LABELS, fenceMode, 3, idx -> fenceMode = idx));
-        fenceM = field(root, "Radio del perímetro de casa (m). Más grande = menos falsas alarmas (100–500)", Store.C_FENCE_M, 150);
-        nightOn = check(root, "Automático: aviso URGENTE a tutores si sale de noche (con alarma aunque estén en silencio)", Store.C_NIGHT_ON);
-        nightFrom = field(root, "Horario nocturno desde (hora, 0–23)", Store.C_NIGHT_FROM, 22);
-        nightTo = field(root, "Horario nocturno hasta (hora, 0–23)", Store.C_NIGHT_TO, 7);
+        root.addView(Ui.hint(this, "Preguntar: te ofrece activar el seguimiento (jóvenes y adultos).\n" +
+                "Automático: se activa solo y avisa a tus tutores (niños o adultos mayores). Termina solo al volver."));
 
-        root.addView(Ui.title(this, "Ruta por calles (OSRM)"));
-        route = check(root, "Trazar la ruta por calles al iniciar (OpenStreetMap, gratis; necesita internet al trazarla)", Store.C_ROUTE);
-        corrM = field(root, "Corredor: metros que te puedes salir de la ruta antes de pedir código", Store.C_CORR_M, 150);
-
-        root.addView(Ui.title(this, "Sensibilidad"));
-        devM = field(root, "Sin ruta (sin internet): metros que te puedes alejar del destino antes de pedir código", Store.C_DEV_M, 400);
-        arrM = field(root, "Llegada: radio (m) para dar por llegado al destino", Store.C_ARR_M, 150);
-        stayM = field(root, "En el lugar: radio (m) que puedes moverte sin pedir código", Store.C_STAY_M, 200);
-        confMin = field(root, "Minutos para ingresar el código antes de la ALERTA", Store.C_CONF_MIN, 3);
-        stopMin = field(root, "Minutos detenido en el camino antes de pedir código (0 = no)", Store.C_STOP_MIN, 20);
-        alertMin = field(root, "Durante una alerta, enviar ubicación cada (min)", Store.C_ALERT_MIN, 3);
-        checkMin = field(root, "Enviar ubicación a tutores cada (min) aunque no haya desvío (0 = no)", Store.C_CHECK_MIN, 0);
-
-        root.addView(Ui.title(this, "Avisos automáticos"));
-        smsStart = check(root, "SMS a tutores al iniciar una salida (con el código)", Store.C_SMS_START);
-        smsArrive = check(root, "SMS a tutores al llegar al destino", Store.C_SMS_ARRIVE);
-        batt = check(root, "SMS con mi ubicación si la batería baja de 15%", Store.C_BATT);
-
-        root.addView(Ui.title(this, "Permisos"));
-        TextView pm = Ui.text(this, Perms.missing(this).isEmpty() ? "✔ Todos los permisos concedidos" : Perms.missing(this), 14, false);
+        // ---- 5. Permisos ----
+        root.addView(Ui.step(this, 5, "Permisos"));
+        String miss = Perms.missing(this);
+        TextView pm = Ui.text(this, miss.isEmpty() ? "✔ Todo listo" : "Falta:\n" + miss, 14, false);
+        Ui.card(pm, miss.isEmpty() ? Ui.BG_GREEN : Ui.BG_GREY);
         root.addView(pm);
-        root.addView(Ui.btn(this, "Conceder permisos", Ui.ORANGE, v -> Perms.next(this)));
-        root.addView(Ui.btn(this, "Abrir ajustes de la app", Ui.GREY, v -> Perms.openAppSettings(this)));
-        root.addView(Ui.hint(this, "En Samsung: Ajustes › Batería › Límites de uso en segundo plano › quita RutaSegura de \"Apps en suspensión\"."));
+        if (!miss.isEmpty()) root.addView(Ui.btn(this, "Conceder permisos", Ui.ORANGE, v -> Perms.next(this)));
 
         root.addView(Ui.btn(this, "💾  Guardar", Ui.GREEN, v -> save()));
+
+        // ================= Opciones avanzadas (plegadas) =================
+        LinearLayout adv = fold(root, "⚙  Opciones avanzadas", false);
+
+        adv.addView(Ui.title(this, "Lugares frecuentes"));
+        adv.addView(Ui.hint(this, "Colegio, gimnasio, casa de los abuelos… para elegir el destino en un toque."));
+        adv.addView(Ui.btn(this, "Ver y editar lugares", Ui.GREY, v -> managePlaces()));
+
+        adv.addView(Ui.title(this, "Tutores por mensaje"));
+        adv.addView(Ui.btn(this, "＋ Agregar tutor manualmente", Ui.BLUE, v -> addManual()));
+        adv.addView(Ui.btn(this, "✉ Enviar un aviso de prueba", Ui.GREY, v -> testSms()));
+        smsOn = check(adv, "Enviar también por SMS (si tu teléfono lo permite)", Store.C_SMS_ON);
+
+        adv.addView(Ui.title(this, "Telegram"));
+        tgStatus = Ui.text(this, "", 14, false);
+        adv.addView(tgStatus);
+        tgPersonal = Ui.col(this);
+        adv.addView(tgPersonal);
+        tgPersonal.addView(Ui.hint(this, "Una sola vez: 1) Toca \"Abrir BotFather\" en Telegram, envía /newbot, ponle un nombre " +
+                "(ej: RutaSegura Héctor) y un usuario terminado en bot (ej: rutasegura_hector_bot). 2) BotFather te da un TOKEN: " +
+                "cópialo y toca \"Pegar token\"."));
+        tgPersonal.addView(Ui.btn(this, "1. Abrir BotFather en Telegram", 0xFF229ED9, v -> {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Telegram.BOTFATHER))); }
+            catch (Exception e) { Ui.toast(this, "Instala Telegram primero."); }
+        }));
+        tgPersonal.addView(Ui.btn(this, "2. Pegar token del bot", 0xFF229ED9, v -> pasteToken()));
+        renderTg();
+
+        adv.addView(Ui.title(this, "Al salir de casa"));
+        fenceM = field(adv, "Tamaño del perímetro de casa (m, 100–500). Más grande = menos falsas alarmas", Store.C_FENCE_M, 150);
+        nightOn = check(adv, "Modo automático: aviso URGENTE si sale de noche (suena aunque el tutor esté en silencio)", Store.C_NIGHT_ON);
+        nightFrom = field(adv, "Noche desde (hora, 0–23)", Store.C_NIGHT_FROM, 22);
+        nightTo = field(adv, "Noche hasta (hora, 0–23)", Store.C_NIGHT_TO, 7);
+
+        adv.addView(Ui.title(this, "Ruta y desvíos"));
+        route = check(adv, "Trazar la ruta por calles al iniciar (necesita internet)", Store.C_ROUTE);
+        corrM = field(adv, "Cuánto puedes salirte de la ruta antes de pedir tu código (m)", Store.C_CORR_M, 150);
+        devM = field(adv, "Sin internet: cuánto puedes alejarte del destino (m)", Store.C_DEV_M, 400);
+        arrM = field(adv, "Distancia para dar por llegado al destino (m)", Store.C_ARR_M, 150);
+        stayM = field(adv, "En el lugar: cuánto puedes moverte sin pedir código (m)", Store.C_STAY_M, 200);
+        stopMin = field(adv, "Minutos detenido en el camino antes de pedir código (0 = nunca)", Store.C_STOP_MIN, 20);
+
+        adv.addView(Ui.title(this, "Tiempos y alertas"));
+        confMin = field(adv, "Minutos para escribir tu código antes de la ALERTA", Store.C_CONF_MIN, 3);
+        alertMin = field(adv, "Durante una alerta, enviar ubicación cada (min)", Store.C_ALERT_MIN, 3);
+        checkMin = field(adv, "Enviar ubicación cada (min) aunque no haya desvío (0 = no)", Store.C_CHECK_MIN, 0);
+
+        adv.addView(Ui.title(this, "Avisos automáticos"));
+        smsStart = check(adv, "Avisar al iniciar una salida (con el código)", Store.C_SMS_START);
+        smsArrive = check(adv, "Avisar al llegar al destino", Store.C_SMS_ARRIVE);
+        batt = check(adv, "Avisar con mi ubicación si la batería baja de 15%", Store.C_BATT);
+
+        adv.addView(Ui.title(this, "Que no te apaguen el teléfono"));
+        adv.addView(Ui.hint(this, "Activa tú mismo el PIN para apagar (ninguna app puede hacerlo por ti): en Samsung, " +
+                "Ajustes › Seguridad y privacidad › Protección antirrobo; en otros Android 15, Ajustes › Seguridad › Protección antirrobo."));
+        adv.addView(Ui.hint(this, "En Samsung, además: Ajustes › Batería › Límites de uso en segundo plano › quita Ruta Segura Go de \"Apps en suspensión\"."));
+        adv.addView(Ui.btn(this, "Abrir ajustes de la app", Ui.GREY, v -> Perms.openAppSettings(this)));
+        adv.addView(Ui.btn(this, "💾  Guardar", Ui.GREEN, v -> save()));
+    }
+
+    /** Sección plegable: un botón que muestra u oculta su contenido. Devuelve el contenedor del contenido. */
+    private LinearLayout fold(LinearLayout parent, String label, boolean open) {
+        LinearLayout box = Ui.col(this);
+        box.setVisibility(open ? android.view.View.VISIBLE : android.view.View.GONE);
+        android.widget.Button b = Ui.btn(this, (open ? "▾  " : "▸  ") + label, Ui.GREY, null);
+        b.setOnClickListener(v -> {
+            boolean show = box.getVisibility() != android.view.View.VISIBLE;
+            box.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+            b.setText((show ? "▾  " : "▸  ") + label);
+        });
+        parent.addView(b);
+        parent.addView(box);
+        return box;
     }
 
     private EditText field(LinearLayout root, String label, String key, int def) {
