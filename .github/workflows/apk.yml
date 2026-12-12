@@ -115,6 +115,7 @@ jobs:
           # AAB para Google Play (exige suscripción)
           gradle -p android bundleRelease -Pplay=true -Pserver=${{ needs.server.outputs.url }} -Pvc=${{ github.run_number }} -Pvn=${{ steps.v.outputs.vn }} --stacktrace 2>&1 | tee -a build.log
           cp android/app/build/outputs/bundle/release/app-release.aab RutaSegura-GooglePlay.aab
+          cp android/app/build/outputs/mapping/release/mapping.txt mapping-GooglePlay.txt || true
           ls -la RutaSegura.apk RutaSegura-GooglePlay.aab
 
       - name: Publicar en Releases
@@ -141,6 +142,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: cl.ekthor.rutasegura
           releaseFiles: RutaSegura-GooglePlay.aab
+          mappingFile: mapping-GooglePlay.txt
           track: ${{ vars.PLAY_TRACK || 'alpha' }}
           status: ${{ vars.PLAY_STATUS || 'draft' }}
           releaseName: ${{ steps.v.outputs.vn }}

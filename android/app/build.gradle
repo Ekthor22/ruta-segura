@@ -43,7 +43,10 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // R8: reduce y ofusca el código para que cueste copiarlo si alguien descompila la app
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig ksFile ? signingConfigs.firma : signingConfigs.debug
         }
     }
