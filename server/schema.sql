@@ -78,3 +78,11 @@ CREATE TABLE IF NOT EXISTS audio (
   data BLOB NOT NULL,
   PRIMARY KEY (trip, seq)
 );
+-- v4.3: fotos de emergencia (cámara frontal al ingresar el código de coacción)
+CREATE TABLE IF NOT EXISTS photos (
+  trip TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  t INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (trip, seq)
+);

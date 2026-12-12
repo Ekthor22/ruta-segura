@@ -111,6 +111,10 @@ public class SetupActivity extends Activity {
         root.addView(Ui.hint(this, "Si alguien te obliga a ingresar el código, usa este: la pantalla dirá que todo está bien, " +
                 "pero tus tutores recibirán una EMERGENCIA SILENCIOSA y tu ubicación seguirá enviándose en secreto. " +
                 (Store.s(this, Store.C_DURESS, "").isEmpty() ? "Sin código de coacción." : "Ya tienes uno; déjalo vacío para mantenerlo.")));
+        root.addView(Ui.hint(this, "Con el código de coacción la app también toma fotos con la cámara frontal y graba el audio " +
+                "para tus tutores. Para que no te apaguen el teléfono, activa tú mismo el PIN para apagar: en Samsung, " +
+                "Ajustes › Seguridad y privacidad › Protección antirrobo / \"Bloquear red y seguridad\"; en otros Android 15, " +
+                "Ajustes › Seguridad › Protección antirrobo. Ninguna app puede activarlo por ti."));
         dur1 = Ui.pin(this, "Código de coacción");
         dur2 = Ui.pin(this, "Repite el código de coacción");
         root.addView(dur1);

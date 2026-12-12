@@ -56,7 +56,7 @@ public class TrackingService extends Service implements LocationListener {
         }
     }
 
-    /** Código de coacción: empezar a grabar audio. Se llama con la app en pantalla (Android lo exige para el micrófono). */
+    /** Código de coacción: grabar audio y tomar fotos. Se llama con la app en pantalla (Android lo exige para el micrófono). */
     static void startAudio(Context c) {
         try {
             c.startForegroundService(new Intent(c, TrackingService.class).setAction(A_AUDIO));
@@ -65,21 +65,38 @@ public class TrackingService extends Service implements LocationListener {
         }
     }
 
-    /** Pasa a primer plano. Con mic=true pide también el micrófono; si Android no lo permite, sigue solo con ubicación. */
-    private void goForeground(Notification n, boolean mic) {
-        if (Build.VERSION.SDK_INT >= 30 && mic) {
-            try {
-                startForeground(Notif.ID_ONGOING, n,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-                micFg = true;
-                return;
-            } catch (Exception e) {
-                Store.log(this, "Audio de emergencia: Android no permitió el micrófono en segundo plano (" + e.getMessage() + ").");
+    /**
+     * Pasa a primer plano. Con mic/cam pide también micrófono y cámara (solo se puede con la app en pantalla);
+     * si Android no lo permite, prueba solo con micrófono y, si no, sigue solo con ubicación.
+     * Devuelve true si quedó con permiso de cámara.
+     */
+    private boolean goForeground(Notification n, boolean mic, boolean cam) {
+        if (Build.VERSION.SDK_INT >= 30 && (mic || cam)) {
+            int loc = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
+            int m = mic ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0;
+            if (cam) {
+                try {
+                    startForeground(Notif.ID_ONGOING, n, loc | m | ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
+                    micFg = mic;
+                    return true;
+                } catch (Exception e) {
+                    Store.log(this, "Fotos de emergencia: Android no permitió la cámara (" + e.getMessage() + ").");
+                }
+            }
+            if (mic) {
+                try {
+                    startForeground(Notif.ID_ONGOING, n, loc | m);
+                    micFg = true;
+                    return false;
+                } catch (Exception e) {
+                    Store.log(this, "Audio de emergencia: Android no permitió el micrófono en segundo plano (" + e.getMessage() + ").");
+                }
             }
         }
         micFg = false;
         if (Build.VERSION.SDK_INT >= 29) startForeground(Notif.ID_ONGOING, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
         else startForeground(Notif.ID_ONGOING, n);
+        return Build.VERSION.SDK_INT < 30 && cam;
     }
 
     /** Cada tick: arranca o detiene la grabación según el estado, y sube los trozos pendientes. */
@@ -88,6 +105,7 @@ public class TrackingService extends Service implements LocationListener {
         if (want && !audio.running() && (micFg || Build.VERSION.SDK_INT < 30)) audio.start();
         else if (!want && audio.running()) audio.stop();
         audio.uploadAsync();
+        PhotoCap.uploadPendingAsync(this);
     }
 
     @Override public void onCreate() {
@@ -100,10 +118,13 @@ public class TrackingService extends Service implements LocationListener {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : null;
+        boolean emergency = A_AUDIO.equals(action);
+        boolean camOk = false;
         try {
             Notification n = Notif.ongoing(this);
-            boolean mic = AudioRec.allowed(this) && (A_AUDIO.equals(action) || micFg || AudioRec.wanted(this));
-            goForeground(n, mic);
+            boolean mic = AudioRec.allowed(this) && (emergency || micFg || AudioRec.wanted(this));
+            boolean cam = emergency && PhotoCap.allowed(this);
+            camOk = goForeground(n, mic, cam);
         } catch (Exception e) {
             Store.log(this, "No se pudo seguir en segundo plano: " + e.getMessage());
             Notif.info(this, "Abre RutaSegura", "Toca aquí para reanudar el seguimiento.", null);
@@ -121,7 +142,10 @@ public class TrackingService extends Service implements LocationListener {
         startListening();
         acquireWakeLock();
         registerSystem();
-        if (A_AUDIO.equals(action)) checkAudio();
+        if (emergency) {
+            checkAudio();
+            if (camOk) PhotoCap.takeAsync(this);   // fotos con la cámara frontal en el momento del código
+        }
         handler.removeCallbacks(tick);
         handler.postDelayed(tick, 3000);
         return START_STICKY;

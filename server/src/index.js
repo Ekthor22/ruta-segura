@@ -16,6 +16,8 @@ const INBOX_DAYS = 7;           // avisos guardados para el tutor con la app
 const MAX_TUTORS = 10;
 const AUDIO_MAX_CHUNKS = 400;   // ~66 min de audio de emergencia por salida (trozos de ~10 s)
 const AUDIO_MAX_BYTES = 400000; // tamaño máximo de un trozo
+const PHOTO_MAX = 30;            // fotos de emergencia por salida
+const PHOTO_MAX_BYTES = 900000;
 
 export default {
   async fetch(req, env, ctx) {
@@ -118,6 +120,18 @@ async function sendTelegram(env, chats, text, lat, lng) {
   return n;
 }
 
+async function tgPhoto(env, chat, bytes, caption) {
+  if (!env.TELEGRAM_BOT_TOKEN) return null;
+  try {
+    const fd = new FormData();
+    fd.append("chat_id", String(chat));
+    fd.append("caption", caption);
+    fd.append("photo", new Blob([bytes], { type: "image/jpeg" }), "foto.jpg");
+    const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendPhoto`, { method: "POST", body: fd });
+    return await r.json();
+  } catch { return null; }
+}
+
 // ---------- SMS (Twilio, opcional) ----------
 function smsEnabled(env) {
   return !!(env.TWILIO_SID && env.TWILIO_TOKEN && env.TWILIO_FROM);
@@ -164,6 +178,8 @@ async function route(req, env) {
 
   let m = p.match(/^\/v\/([A-Za-z0-9]{10,40})\/a\/(\d{1,6})$/);
   if (m) return audioChunk(env, m[1], Number(m[2]));
+  m = p.match(/^\/v\/([A-Za-z0-9]{10,40})\/f\/(\d{1,4})$/);
+  if (m) return photoFile(env, m[1], Number(m[2]));
   m = p.match(/^\/v\/([A-Za-z0-9]{10,40})(\/data)?$/);
   if (m) return m[2] ? viewData(env, m[1]) : viewPage(m[1]);
 
@@ -348,6 +364,32 @@ async function route(req, env) {
     return json({ ok: true });
   }
 
+  // Fotos de emergencia (cámara frontal) al ingresar el código de coacción
+  if (p === "/api/trip/photo") {
+    const t = await env.DB.prepare("SELECT id, name, chats, device FROM trips WHERE id = ? AND device = ?").bind(String(b.tripId || ""), d.id).first();
+    if (!t) return json({ ok: false, error: "salida no existe" }, 404);
+    const seq = Math.floor(Number(b.seq));
+    if (!(seq >= 0 && seq < 10000)) return json({ ok: false, error: "seq" }, 400);
+    let bytes;
+    try {
+      const bin = atob(String(b.data || ""));
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } catch { return json({ ok: false, error: "foto" }, 400); }
+    if (!bytes.length || bytes.length > PHOTO_MAX_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8) return json({ ok: false, error: "foto" }, 400);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM photos WHERE trip = ?").bind(t.id).first();
+    if (n && n.n >= PHOTO_MAX) return json({ ok: true, full: true });
+    const ex = await env.DB.prepare("SELECT seq FROM photos WHERE trip = ? AND seq = ?").bind(t.id, seq).first();
+    await env.DB.prepare("INSERT OR REPLACE INTO photos (trip, seq, t, data) VALUES (?, ?, ?, ?)")
+      .bind(t.id, seq, Number(b.t) || Date.now(), bytes).run();
+    // Los tutores de Telegram reciben la foto directamente (solo la primera vez que llega)
+    if (!ex) {
+      const caption = `📷 Foto de emergencia de ${t.name || "tu contacto"} (${hhmm(Number(b.t) || Date.now())}). Cámara frontal del teléfono.`;
+      for (const chat of JSON.parse(t.chats || "[]")) await tgPhoto(env, chat, bytes, caption);
+    }
+    return json({ ok: true });
+  }
+
   if (p === "/api/trip/end") {
     await env.DB.prepare("UPDATE trips SET ended = ? WHERE id = ? AND device = ?").bind(Date.now(), String(b.tripId || ""), d.id).run();
     return json({ ok: true });
@@ -447,6 +489,7 @@ async function cron(env) {
   await env.DB.prepare("UPDATE trips SET ended = ? WHERE ended = 0 AND started < ?").bind(now, now - MAX_TRIP_HOURS * 3600000).run();
   await env.DB.prepare("DELETE FROM points WHERE trip IN (SELECT id FROM trips WHERE ended > 0 AND ended < ?)").bind(old).run();
   await env.DB.prepare("DELETE FROM audio WHERE trip IN (SELECT id FROM trips WHERE ended > 0 AND ended < ?)").bind(old).run();
+  await env.DB.prepare("DELETE FROM photos WHERE trip IN (SELECT id FROM trips WHERE ended > 0 AND ended < ?)").bind(old).run();
   await env.DB.prepare("DELETE FROM trips WHERE ended > 0 AND ended < ?").bind(old).run();
   await env.DB.prepare("DELETE FROM links WHERE device IS NULL AND created < ?").bind(old).run();
   await env.DB.prepare("DELETE FROM invites WHERE created < ?").bind(now - INVITE_MIN * 60000).run();
@@ -466,6 +509,18 @@ async function viewData(env, view) {
     points: (pts.results || []).reverse().map((r) => [r.lat, r.lng]),
     audio: ((await env.DB.prepare("SELECT seq, t FROM audio WHERE trip = ? ORDER BY seq").bind(t.id).all()).results || [])
       .map((r) => [r.seq, r.t]),
+    photos: ((await env.DB.prepare("SELECT seq, t FROM photos WHERE trip = ? ORDER BY seq").bind(t.id).all()).results || [])
+      .map((r) => [r.seq, r.t]),
+  });
+}
+
+async function photoFile(env, view, seq) {
+  const t = await env.DB.prepare("SELECT id FROM trips WHERE view = ?").bind(view).first();
+  if (!t) return new Response("no existe", { status: 404 });
+  const f = await env.DB.prepare("SELECT data FROM photos WHERE trip = ? AND seq = ?").bind(t.id, seq).first();
+  if (!f) return new Response("no existe", { status: 404 });
+  return new Response(new Uint8Array(f.data), {
+    headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400", "x-robots-tag": "noindex" },
   });
 }
 
@@ -495,6 +550,9 @@ html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,Robo
 <div id="map"></div>
 <div id="card"><div id="t">RutaSegura · cargando…</div><div id="s"></div>
 <div id="b"><a id="gm" style="background:#1a73e8" target="_blank">Google Maps</a><a id="wz" style="background:#33ccff" target="_blank">Waze</a></div>
+<div id="ph" style="display:none;margin-top:10px;border-top:1px solid #eee;padding-top:10px">
+<div style="font-weight:700;color:#C62828">📷 Fotos de emergencia</div>
+<div id="phs" style="display:flex;gap:6px;overflow-x:auto;margin-top:6px"></div></div>
 <div id="au" style="display:none;margin-top:10px;border-top:1px solid #eee;padding-top:10px">
 <div style="font-weight:700;color:#C62828">🎙 Audio de emergencia</div>
 <div id="aus" style="font-size:13px;color:#555;margin:4px 0 8px">Se escucha con unos 10–20 s de retraso.</div>
@@ -550,7 +608,13 @@ document.getElementById('live').onclick=function(e){e.preventDefault();startAudi
 document.getElementById('all').onclick=function(e){e.preventDefault();startAudio(true);};
 async function loadAudio(){
   try{var r=await fetch(location.pathname+'/data',{cache:'no-store'});var d=await r.json();
-    if(d.ok&&d.audio&&d.audio.length){chunks=d.audio;document.getElementById('au').style.display='block';}}catch(e){}
+    if(d.ok&&d.audio&&d.audio.length){chunks=d.audio;document.getElementById('au').style.display='block';}
+    if(d.ok&&d.photos&&d.photos.length){var box=document.getElementById('phs');
+      if(box.childNodes.length!==d.photos.length){box.innerHTML='';
+        d.photos.forEach(function(f){var a=document.createElement('a');a.href=location.pathname+'/f/'+f[0];a.target='_blank';
+          var im=document.createElement('img');im.src=a.href;im.title=hhmm(f[1]);im.style.cssText='height:84px;border-radius:8px;display:block';
+          a.appendChild(im);box.appendChild(a);});}
+      document.getElementById('ph').style.display='block';}}catch(e){}
 }
 load();setInterval(load,20000);loadAudio();setInterval(loadAudio,5000);
 </script></body></html>`;
@@ -574,6 +638,7 @@ h1{color:#0b1f3a}h2{color:#1a56db;margin-top:28px}.box{background:#fff;border-ra
 <li><b>Ubicación precisa, también en segundo plano</b>: solo mientras tienes una salida activa o un SOS. Es la función principal de la app.</li>
 <li><b>Nombre y teléfono de tus tutores</b>: se guardan en tu teléfono para poder avisarles.</li>
 <li><b>Tu nombre</b>: para que tus tutores sepan quién envía el aviso.</li>
+<li><b>Fotos de la cámara frontal</b>: solo si ingresas tu código de coacción. Se envían a tus tutores y se borran del servidor 24 horas después de terminada la salida.</li>
 <li><b>Audio del micrófono</b>: solo si ingresas tu código de coacción. Se graba en trozos cortos para que tus tutores lo escuchen casi en vivo desde el link privado del mapa, y se borra 24 horas después de terminada la salida. La app no usa el micrófono en ningún otro momento.</li>
 <li><b>Códigos</b>: se guardan cifrados (hash) solo en tu teléfono.</li>
 <li><b>SMS</b>: la app envía SMS de alerta a tus tutores solo si activas esa opción. No lee tus mensajes.</li>

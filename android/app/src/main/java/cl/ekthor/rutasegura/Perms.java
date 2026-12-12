@@ -47,10 +47,10 @@ final class Perms {
         return Build.VERSION.SDK_INT < 29 || granted(c, Manifest.permission.ACCESS_BACKGROUND_LOCATION);
     }
 
-    /** Micrófono: solo hace falta si hay código de coacción (audio de emergencia para los tutores). */
+    /** Micrófono y cámara: solo hacen falta si hay código de coacción (audio y fotos de emergencia para los tutores). */
     static boolean mic(Context c) {
         return Store.s(c, Store.C_DURESS, "").isEmpty() || !Server.enabled()
-                || granted(c, Manifest.permission.RECORD_AUDIO);
+                || (granted(c, Manifest.permission.RECORD_AUDIO) && granted(c, Manifest.permission.CAMERA));
     }
 
     static boolean battery(Context c) {
@@ -81,7 +81,7 @@ final class Perms {
         if (!notifications(c)) sb.append("• Notificaciones\n");
         if (!battery(c)) sb.append("• Sin restricción de batería (para que no se cierre)\n");
         if (!fullScreen(c)) sb.append("• Alertas a pantalla completa\n");
-        if (!mic(c)) sb.append("• Micrófono (audio de emergencia con el código de coacción)\n");
+        if (!mic(c)) sb.append("• Micrófono y cámara (audio y fotos de emergencia con el código de coacción)\n");
         return sb.toString().trim();
     }
 
@@ -104,11 +104,12 @@ final class Perms {
         }
         if (!mic(a)) {
             new AlertDialog.Builder(a)
-                    .setTitle("Audio de emergencia")
-                    .setMessage("Si ingresas tu código de coacción, RutaSegura grabará el audio para que tus tutores " +
-                            "escuchen casi en vivo qué está pasando. Permite el micrófono en la siguiente pantalla.")
+                    .setTitle("Audio y fotos de emergencia")
+                    .setMessage("Si ingresas tu código de coacción, RutaSegura tomará fotos con la cámara frontal y grabará " +
+                            "el audio para que tus tutores vean y escuchen qué está pasando. Permite el micrófono y la cámara " +
+                            "en las siguientes pantallas.")
                     .setPositiveButton("Continuar", (d, w) ->
-                            a.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC))
+                            a.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA}, REQ_MIC))
                     .setNegativeButton("Después", null)
                     .show();
             return;

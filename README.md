@@ -62,6 +62,10 @@ el tutor con la app tiene además el botón **🎧 Escuchar audio en vivo**.
 - Se borra del servidor 24 h después de terminada la salida.
 - Requiere el permiso de **micrófono** (se pide al configurar el código de coacción) y el servidor activo.
 - Android muestra el indicador de micrófono en uso; la notificación de la app sigue discreta ("Sincronizando").
+- **Fotos de emergencia:** en el mismo momento se toman 4 fotos con la **cámara frontal** (sin vista previa en pantalla).
+  Llegan por Telegram a los tutores y se ven en el mapa en vivo. Permiso de **cámara** junto con el de micrófono.
+- **PIN para apagar:** ninguna app puede activarlo; la configuración guía al usuario para activarlo él mismo
+  (Samsung: Protección antirrobo / Bloquear red y seguridad; Android 15: Protección antirrobo).
 
 ## Funciones de seguridad
 
