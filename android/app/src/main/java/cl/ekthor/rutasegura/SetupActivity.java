@@ -73,7 +73,19 @@ public class SetupActivity extends Activity {
         tgPersonal.addView(Ui.btn(this, "2. Pegar token del bot", 0xFF229ED9, v -> pasteToken()));
         renderTg();
 
-        root.addView(Ui.title(this, "Tutores"));
+        if (Server.enabled()) {
+            root.addView(Ui.title(this, "Tutores con la app (recomendado)"));
+            LinearLayout circ = Ui.col(this);
+            Ui.card(circ, Ui.BG_GREEN);
+            int n = Circle.appTutorCount(this);
+            circ.addView(Ui.text(this, "👥  " + (n == 0 ? "Aún no tienes tutores con la app" : n + " tutor(es) con la app"), 15, true));
+            circ.addView(Ui.hint(this, "Tu tutor instala RutaSegura y recibe tus avisos como notificación, sin Telegram ni WhatsApp."));
+            circ.addView(Ui.btn(this, "🔗  Invitar tutor con un código", Ui.GREEN,
+                    v -> startActivity(new Intent(this, CircleActivity.class).putExtra("invite", true))));
+            root.addView(circ);
+        }
+
+        root.addView(Ui.title(this, "Tutores por mensaje"));
         root.addView(Ui.hint(this, "Reciben tu código de cada salida y tu ubicación (Google Maps y Waze) cuando te desvías, " +
                 "por WhatsApp y/o SMS. Hasta 5. Toca \"WhatsApp\" en cada tutor para activar el envío automático."));
         tutorsBox = Ui.col(this);
@@ -261,7 +273,10 @@ public class SetupActivity extends Activity {
     }
 
     private void testSms() {
-        if (tutors.length() == 0) { Ui.toast(this, "Agrega al menos un tutor."); return; }
+        if (tutors.length() == 0 && Circle.appTutorCount(this) == 0) {
+            Ui.toast(this, "Agrega al menos un tutor, o invita a uno con la app desde \"Mi círculo\".");
+            return;
+        }
         if (!Sms.hasPerm(this)) { Perms.next(this); return; }
         Store.saveTutors(this, tutors);
         String n = name.getText().toString().trim();
@@ -520,7 +535,10 @@ public class SetupActivity extends Activity {
     private void save() {
         String n = name.getText().toString().trim();
         if (n.isEmpty()) { Ui.toast(this, "Escribe tu nombre."); return; }
-        if (tutors.length() == 0) { Ui.toast(this, "Agrega al menos un tutor."); return; }
+        if (tutors.length() == 0 && Circle.appTutorCount(this) == 0) {
+            Ui.toast(this, "Agrega al menos un tutor, o invita a uno con la app desde \"Mi círculo\".");
+            return;
+        }
 
         String p1 = pin1.getText().toString().trim(), p2 = pin2.getText().toString().trim();
         boolean hasPersonal = !Store.s(this, Store.C_PERSONAL, "").isEmpty();

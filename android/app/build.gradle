@@ -8,6 +8,8 @@ def vName = (project.findProperty('vn') ?: '1.0.0').toString()
 def forPlay = (project.findProperty('play') ?: 'false').toString() == 'true'
 // URL del servidor Cloudflare (la entrega el despliegue automático; vacío = sin servidor)
 def serverUrl = (project.findProperty('server') ?: '').toString().trim()
+// Firebase (avisos instantáneos a tutores con la app). Vacío = sin Firebase (la app consulta cada 15 min)
+def fb = { String k -> (System.getenv(k) ?: '').trim().replace('"', '') }
 
 android {
     namespace 'cl.ekthor.rutasegura'
@@ -21,6 +23,10 @@ android {
         versionName vName
         buildConfigField 'boolean', 'REQUIRE_SUB', forPlay ? 'true' : 'false'
         buildConfigField 'String', 'SERVER_URL', '"' + serverUrl + '"'
+        buildConfigField 'String', 'FB_API_KEY', '"' + fb('FIREBASE_API_KEY') + '"'
+        buildConfigField 'String', 'FB_APP_ID', '"' + fb('FIREBASE_APP_ID') + '"'
+        buildConfigField 'String', 'FB_PROJECT', '"' + fb('FIREBASE_PROJECT_ID') + '"'
+        buildConfigField 'String', 'FB_SENDER', '"' + fb('FIREBASE_SENDER_ID') + '"'
     }
 
     buildFeatures {
@@ -65,4 +71,6 @@ android {
 dependencies {
     // Única dependencia: cobro de la suscripción con Google Play
     implementation 'com.android.billingclient:billing:8.0.0'
+    // Avisos instantáneos a los tutores que usan la app
+    implementation 'com.google.firebase:firebase-messaging:24.1.0'
 }

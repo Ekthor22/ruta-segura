@@ -89,7 +89,8 @@ final class Store {
     static void saveTutors(Context c, JSONArray a) { put(c, C_TUTORS, a.toString()); }
 
     static boolean configured(Context c) {
-        return !s(c, C_NAME, "").trim().isEmpty() && tutors(c).length() > 0 && !s(c, C_PERSONAL, "").isEmpty();
+        return !s(c, C_NAME, "").trim().isEmpty() && (tutors(c).length() > 0 || Circle.appTutorCount(c) > 0)
+                && !s(c, C_PERSONAL, "").isEmpty();
     }
 
     // ---- Lugares frecuentes ----

@@ -34,14 +34,20 @@ public class MainActivity extends Activity {
     private LinearLayout heroPills;
 
     private final Handler h = new Handler(Looper.getMainLooper());
+    private int ticks = 0;
     private final Runnable refresh = new Runnable() {
-        @Override public void run() { refreshOnly(); h.postDelayed(this, 2000); }
+        @Override public void run() {
+            refreshOnly();
+            if (ticks++ % 8 == 0) Circle.syncAsync(MainActivity.this, null);   // cada ~16 s
+            h.postDelayed(this, 2000);
+        }
     };
 
     private String key() {
         return Trip.visibleActive(this) + "|" + Trip.visibleState(this) + "|" + Perms.missing(this) + "|"
                 + Store.name(this) + "|" + Billing.active(this) + Billing.freeLeft(this) + "|" + Trip.mode(this)
-                + "|" + Trip.dest(this) + "|" + Store.s(this, Server.T_VIEW, "");
+                + "|" + Trip.dest(this) + "|" + Store.s(this, Server.T_VIEW, "") + "|" + Store.configured(this)
+                + "|" + Store.s(this, Circle.K_JSON, "").hashCode();
     }
 
     private void refreshOnly() {
@@ -69,10 +75,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (!Store.configured(this)) {
-            startActivity(new Intent(this, SetupActivity.class).putExtra("first", true));
-        }
         lastKey = "";
+        ticks = 0;
+        Push.registerAsync(this);
         h.removeCallbacks(refresh);
         h.post(refresh);
         Billing.refresh(this, (ok, m) -> runOnUiThread(() -> { lastKey = ""; }));
@@ -101,14 +106,26 @@ public class MainActivity extends Activity {
     // ================== Pantalla ==================
     private void render() {
         lastKey = key();
-        String first = Store.name(this).split(" ")[0];
-        root = Ui.page(this, "RutaSegura", "Hola, " + first + " 👋", false);
+        String first = Store.name(this).trim().split(" ")[0];
+        root = Ui.page(this, "RutaSegura", first.isEmpty() ? "Bienvenido 👋" : "Hola, " + first + " 👋", false);
         heroTimer = null; heroProgress = null; heroProgressLabel = null; heroPills = null;
 
         boolean active = Trip.visibleActive(this);
         LinearLayout hero = Ui.cardBox(this);
-        if (active) buildActive(hero); else buildIdle(hero);
+        if (active) buildActive(hero);
+        else if (!Store.configured(this)) buildWelcome(hero);
+        else buildIdle(hero);
         root.addView(hero);
+
+        // Personas que acompaño
+        JSONArray watching = Circle.watching(this);
+        if (watching.length() > 0) {
+            root.addView(Ui.title(this, "Acompaño a"));
+            for (int k = 0; k < watching.length(); k++) {
+                JSONObject o = watching.optJSONObject(k);
+                if (o != null) root.addView(CircleActivity.personRow(this, o));
+            }
+        }
 
         // Salidas gratis / suscripción
         if (Billing.required() && !Billing.active(this)) {
@@ -164,6 +181,7 @@ public class MainActivity extends Activity {
         // Herramientas
         root.addView(Ui.title(this, "Herramientas"));
         List<View> tiles = new ArrayList<>();
+        tiles.add(Ui.tile(this, "👥", "Mi círculo", Ui.BG_GREEN, v -> startActivity(new Intent(this, CircleActivity.class))));
         tiles.add(Ui.tile(this, "📍", "Enviar mi ubicación", Ui.BG_BLUE, v -> sendLocation()));
         tiles.add(Ui.tile(this, "💬", "Compartir por WhatsApp", Ui.BG_GREEN, v -> shareWhatsApp()));
         tiles.add(Ui.tile(this, "📞", "Llamar a un tutor", Ui.BG_ORANGE, v -> callTutor()));
@@ -194,6 +212,30 @@ public class MainActivity extends Activity {
 
         Ui.animChildren(root);
         updateHero();
+    }
+
+    /** Primera vez: elegir si quiere ser acompañado o acompañar. */
+    private void buildWelcome(LinearLayout hero) {
+        TextView shield = new TextView(this);
+        shield.setText("🛡️");
+        shield.setTextSize(40);
+        shield.setGravity(Gravity.CENTER);
+        shield.setBackground(Ui.round(Ui.BG_BLUE, Ui.dp(this, 44)));
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Ui.dp(this, 88), Ui.dp(this, 88));
+        sl.gravity = Gravity.CENTER_HORIZONTAL;
+        hero.addView(shield, sl);
+        TextView t = Ui.text(this, "¿Cómo quieres usar RutaSegura?", 20, true);
+        t.setTextColor(Ui.NAVY);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
+        hero.addView(t);
+        TextView h1 = Ui.hint(this, "Puedes hacer las dos cosas: salir acompañado y acompañar a tu familia.");
+        h1.setGravity(Gravity.CENTER);
+        hero.addView(h1);
+        hero.addView(Ui.btn(this, "🛡️   Quiero que me acompañen", Ui.GREEN,
+                v -> startActivity(new Intent(this, SetupActivity.class).putExtra("first", true))));
+        hero.addView(Ui.btn(this, "🤝   Quiero acompañar a alguien", Ui.BLUE,
+                v -> CircleActivity.joinDialog(this, () -> lastKey = "")));
     }
 
     /** Sin salida activa: invitación a salir protegido. */

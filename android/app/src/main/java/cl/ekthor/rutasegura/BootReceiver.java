@@ -11,6 +11,7 @@ public class BootReceiver extends BroadcastReceiver {
         String a = i.getAction();
         if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) Trip.rebooted(c);
         Notif.channels(c);
+        Circle.schedule(c);
         TrackingService.start(c);
     }
 }

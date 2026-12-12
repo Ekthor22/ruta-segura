@@ -16,6 +16,8 @@ final class Notif {
     static final String CH_TRACK = "seguimiento";
     static final String CH_ALERT = "alertas";
     static final String CH_INFO = "avisos";
+    static final String CH_TUTOR = "tutor_alertas";
+    static final String CH_TUTOR_INFO = "tutor_avisos";
     static final int ID_ONGOING = 1;
     static final int ID_VERIFY = 2;
     static final int ID_INFO = 3;
@@ -41,6 +43,17 @@ final class Notif {
 
         NotificationChannel i = new NotificationChannel(CH_INFO, "Avisos", NotificationManager.IMPORTANCE_DEFAULT);
         nm.createNotificationChannel(i);
+
+        NotificationChannel ta = new NotificationChannel(CH_TUTOR, "Alertas de quienes acompaño", NotificationManager.IMPORTANCE_HIGH);
+        ta.setDescription("Desvíos, alertas y SOS de las personas que acompañas");
+        ta.enableVibration(true);
+        ta.setVibrationPattern(new long[]{0, 600, 300, 600, 300, 900});
+        ta.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM),
+                new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
+        ta.setBypassDnd(true);
+        nm.createNotificationChannel(ta);
+        NotificationChannel ti = new NotificationChannel(CH_TUTOR_INFO, "Avisos de quienes acompaño", NotificationManager.IMPORTANCE_DEFAULT);
+        nm.createNotificationChannel(ti);
     }
 
     private static PendingIntent activity(Context c, Class<?> cls, int req, String mode) {
@@ -129,6 +142,25 @@ final class Notif {
                 .setContentIntent(pi)
                 .build();
         nm(c).notify(ID_INFO, n);
+    }
+
+    /** Aviso para el tutor: llega de una persona que acompaña. */
+    static void tutor(Context c, String title, String text, String level, String userDevice, int id) {
+        channels(c);
+        Intent i = new Intent(c, PersonActivity.class).putExtra("user", userDevice);
+        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pi = PendingIntent.getActivity(c, 4000 + (userDevice == null ? 0 : Math.abs(userDevice.hashCode() % 1000)), i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        boolean alarm = "alert".equals(level) || "warn".equals(level);
+        Notification.Builder b = new Notification.Builder(c, alarm ? CH_TUTOR : CH_TUTOR_INFO)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setAutoCancel(true)
+                .setContentIntent(pi);
+        if ("alert".equals(level)) b.setCategory(Notification.CATEGORY_ALARM).setColor(0xFFDC2626);
+        nm(c).notify(5000 + id % 100000, b.build());
     }
 
     static void cancelAll(Context c) {

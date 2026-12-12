@@ -199,7 +199,8 @@ final class Server {
             }
             if (r == null) Store.log(c, "Servidor sin conexión: el aviso por el bot central no salió.");
             else if (!r.optBoolean("ok")) Store.log(c, "Servidor: " + r.optString("error", "error"));
-            else Store.log(c, "Bot central: " + r.optInt("tg") + " Telegram" + (r.optInt("sms") > 0 ? ", " + r.optInt("sms") + " SMS" : "") + ".");
+            else Store.log(c, "Servidor: " + r.optInt("tg") + " Telegram" + (r.optInt("sms") > 0 ? ", " + r.optInt("sms") + " SMS" : "")
+                    + (r.optInt("app") > 0 ? ", " + r.optInt("app") + " tutor(es) con la app" : "") + ".");
         });
     }
 

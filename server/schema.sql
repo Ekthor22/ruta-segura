@@ -40,3 +40,32 @@ CREATE TABLE IF NOT EXISTS points (
   lng REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS points_trip ON points(trip, t);
+-- v4: tutores con la app (círculo)
+CREATE TABLE IF NOT EXISTS invites (
+  code TEXT PRIMARY KEY,
+  device TEXT NOT NULL,
+  created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pairs (
+  user_device TEXT NOT NULL,
+  tutor_device TEXT NOT NULL,
+  created INTEGER NOT NULL,
+  PRIMARY KEY (user_device, tutor_device)
+);
+CREATE INDEX IF NOT EXISTS pairs_tutor ON pairs(tutor_device);
+CREATE TABLE IF NOT EXISTS push (
+  device TEXT PRIMARY KEY,
+  token TEXT NOT NULL,
+  updated INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS inbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tutor_device TEXT NOT NULL,
+  user_device TEXT NOT NULL,
+  user_name TEXT,
+  level TEXT,
+  text TEXT,
+  lat REAL, lng REAL,
+  created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS inbox_tutor ON inbox(tutor_device, id);

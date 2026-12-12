@@ -66,7 +66,8 @@ final class Sms {
     /** Envía el mensaje a todos los tutores por WhatsApp (si tienen API key) y por SMS (si está activo). */
     static int sendAll(Context c, String msg) {
         JSONArray t = Store.tutors(c);
-        if (t.length() == 0) {
+        int app = Server.enabled() ? Circle.appTutorCount(c) : 0;      // tutores con la app (el servidor les avisa)
+        if (t.length() == 0 && app == 0) {
             Store.log(c, "No hay tutores configurados: no se envió el aviso.");
             return 0;
         }
@@ -90,7 +91,8 @@ final class Sms {
             else if (srvSms) { srvPhones.add(cleanPhone(o.optString("phone"))); any = true; }       // SMS desde el servidor
             if (any) n++;
         }
-        if (!central.isEmpty() || !srvPhones.isEmpty()) Server.notifyAsync(c, msg, central, srvPhones);
+        if (!central.isEmpty() || !srvPhones.isEmpty() || app > 0) Server.notifyAsync(c, msg, central, srvPhones);
+        n += app;
         if (!tg.isEmpty()) Telegram.sendAsync(c, tg, msg);
         if (!wa.isEmpty()) sendWhatsAppAsync(c, wa, msg);
         if (n == 0) Store.log(c, "⚠ Ningún canal disponible: activa Telegram para tus tutores en Configuración.");

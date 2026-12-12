@@ -71,6 +71,30 @@
             android:exported="false"
             android:label="Bitácora" />
 
+        <activity
+            android:name=".CircleActivity"
+            android:exported="false"
+            android:label="Mi círculo" />
+
+        <activity
+            android:name=".PersonActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:label="Acompañando" />
+
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".CircleJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <service
             android:name=".TrackingService"
             android:exported="false"

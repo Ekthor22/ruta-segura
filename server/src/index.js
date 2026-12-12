@@ -11,6 +11,9 @@ const DEAD_MIN_ALERT = 3;       // minutos sin reportes si hay EMERGENCIA SILENC
 const MAX_TRIP_HOURS = 18;      // una salida sin terminar se cierra sola después de esto
 const KEEP_HOURS = 24;          // datos de una salida terminada se borran después de esto
 const RATE_PER_HOUR = 60;       // máximo de avisos por dispositivo por hora
+const INVITE_MIN = 30;          // un código de invitación de tutor vale 30 minutos
+const INBOX_DAYS = 7;           // avisos guardados para el tutor con la app
+const MAX_TUTORS = 10;
 
 export default {
   async fetch(req, env, ctx) {
@@ -206,7 +209,83 @@ async function route(req, env) {
     const text = String(b.text || "").slice(0, 3500);
     const tgN = await sendTelegram(env, chats, text, b.lat, b.lng);
     const smsN = await sendSms(env, (b.phones || []).map(String), text);
-    return json({ ok: true, tg: tgN, sms: smsN });
+    const appN = await notifyApp(env, d.id, d.name, text, b.lat, b.lng);
+    return json({ ok: true, tg: tgN, sms: smsN, app: appN });
+  }
+
+  // ----- Círculo: tutores con la app -----
+  if (p === "/api/push/token") {
+    const tok = String(b.token || "").slice(0, 400);
+    if (tok) await env.DB.prepare(`INSERT INTO push (device, token, updated) VALUES (?, ?, ?)
+                                   ON CONFLICT(device) DO UPDATE SET token = excluded.token, updated = excluded.updated`)
+      .bind(d.id, tok, Date.now()).run();
+    else await env.DB.prepare("DELETE FROM push WHERE device = ?").bind(d.id).run();
+    return json({ ok: true, fcm: fcmEnabled(env) });
+  }
+
+  if (p === "/api/pair/invite") {
+    await env.DB.prepare("DELETE FROM invites WHERE device = ?").bind(d.id).run();
+    let code = "";
+    for (let i = 0; i < 6; i++) {
+      code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+      const ex = await env.DB.prepare("SELECT code FROM invites WHERE code = ?").bind(code).first();
+      if (!ex) break;
+    }
+    await env.DB.prepare("INSERT INTO invites (code, device, created) VALUES (?, ?, ?)").bind(code, d.id, Date.now()).run();
+    return json({ ok: true, code, minutes: INVITE_MIN });
+  }
+
+  if (p === "/api/pair/join") {
+    const code = String(b.code || "").replace(/\D/g, "");
+    const inv = await env.DB.prepare("SELECT * FROM invites WHERE code = ? AND created > ?")
+      .bind(code, Date.now() - INVITE_MIN * 60000).first();
+    if (!inv) return json({ ok: false, error: "Código incorrecto o vencido. Pide uno nuevo." }, 404);
+    if (inv.device === d.id) return json({ ok: false, error: "Ese es tu propio código: compártelo con tu tutor." }, 400);
+    const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM pairs WHERE user_device = ?").bind(inv.device).first();
+    if (n && n.n >= MAX_TUTORS) return json({ ok: false, error: "Esa persona ya tiene el máximo de tutores." }, 409);
+    if (b.name) await env.DB.prepare("UPDATE devices SET name = ? WHERE id = ?").bind(String(b.name).slice(0, 60), d.id).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO pairs (user_device, tutor_device, created) VALUES (?, ?, ?)").bind(inv.device, d.id, Date.now()).run();
+    await env.DB.prepare("DELETE FROM invites WHERE code = ?").bind(code).run();
+    const u = await env.DB.prepare("SELECT name FROM devices WHERE id = ?").bind(inv.device).first();
+    const tutorName = String(b.name || d.name || "Tu tutor");
+    await pushTo(env, [inv.device], "👥 Nuevo tutor en tu círculo", `${tutorName} ahora te acompaña en RutaSegura.`, { kind: "pair" });
+    return json({ ok: true, name: u ? u.name : "" });
+  }
+
+  if (p === "/api/pair/list") {
+    const tut = await env.DB.prepare(`SELECT p.tutor_device AS id, dv.name AS name, (ps.device IS NOT NULL) AS push
+                                       FROM pairs p LEFT JOIN devices dv ON dv.id = p.tutor_device
+                                       LEFT JOIN push ps ON ps.device = p.tutor_device WHERE p.user_device = ?`).bind(d.id).all();
+    const wat = await env.DB.prepare(`SELECT p.user_device AS id, dv.name AS name FROM pairs p
+                                       LEFT JOIN devices dv ON dv.id = p.user_device WHERE p.tutor_device = ?`).bind(d.id).all();
+    const watching = [];
+    for (const w of wat.results || []) {
+      const t = await env.DB.prepare("SELECT * FROM trips WHERE device = ? AND ended = 0 ORDER BY started DESC LIMIT 1").bind(w.id).first();
+      watching.push({
+        id: w.id, name: w.name || "Sin nombre",
+        trip: t ? {
+          state: t.silent ? "SILENT" : (t.state || "NORMAL"), reason: t.reason, dest: t.dest_name, mode: t.mode,
+          lat: t.lat, lng: t.lng, bat: t.bat, last: t.last_ping, started: t.started, dead: !!t.dead_alerted,
+          view: `${origin}/v/${t.view}`,
+        } : null,
+      });
+    }
+    const last = await env.DB.prepare("SELECT MAX(id) AS m FROM inbox WHERE tutor_device = ?").bind(d.id).first();
+    return json({ ok: true, tutors: tut.results || [], watching, lastAlert: last && last.m ? last.m : 0, fcm: fcmEnabled(env) });
+  }
+
+  if (p === "/api/pair/remove") {
+    const other = String(b.other || "");
+    await env.DB.prepare("DELETE FROM pairs WHERE (user_device = ? AND tutor_device = ?) OR (user_device = ? AND tutor_device = ?)")
+      .bind(d.id, other, other, d.id).run();
+    return json({ ok: true });
+  }
+
+  if (p === "/api/inbox") {
+    const since = Number(b.since || 0);
+    const rows = await env.DB.prepare("SELECT * FROM inbox WHERE tutor_device = ? AND id > ? ORDER BY id DESC LIMIT 40")
+      .bind(d.id, since).all();
+    return json({ ok: true, items: rows.results || [] });
   }
 
   if (p === "/api/trip/start") {
@@ -237,7 +316,9 @@ async function route(req, env) {
     if (has) await env.DB.prepare("INSERT INTO points (trip, t, lat, lng) VALUES (?, ?, ?, ?)").bind(t.id, now, b.lat, b.lng).run();
     if (t.dead_alerted) {
       const chats = JSON.parse(t.chats || "[]");
-      await sendTelegram(env, chats, `✅ RutaSegura: el teléfono de ${t.name} volvió a reportar (${hhmm(now)}).\nMapa en vivo: ${origin}/v/${t.view}`);
+      const back = `✅ RutaSegura: el teléfono de ${t.name} volvió a reportar (${hhmm(now)}).\nMapa en vivo: ${origin}/v/${t.view}`;
+      await sendTelegram(env, chats, back);
+      await notifyApp(env, t.device, t.name, back);
     }
     return json({ ok: true });
   }
@@ -333,6 +414,7 @@ async function cron(env) {
     if (origin) text += `\nMapa en vivo: ${origin}/v/${t.view}`;
     await sendTelegram(env, chats, text, t.lat, t.lng);
     await sendSms(env, phones, text);
+    await notifyApp(env, t.device, t.name, text, t.lat, t.lng);
     await env.DB.prepare("UPDATE trips SET dead_alerted = 1 WHERE id = ?").bind(t.id).run();
   }
   // Limpieza: salidas terminadas hace más de KEEP_HOURS, y salidas sin terminar demasiado antiguas
@@ -341,6 +423,8 @@ async function cron(env) {
   await env.DB.prepare("DELETE FROM points WHERE trip IN (SELECT id FROM trips WHERE ended > 0 AND ended < ?)").bind(old).run();
   await env.DB.prepare("DELETE FROM trips WHERE ended > 0 AND ended < ?").bind(old).run();
   await env.DB.prepare("DELETE FROM links WHERE device IS NULL AND created < ?").bind(old).run();
+  await env.DB.prepare("DELETE FROM invites WHERE created < ?").bind(now - INVITE_MIN * 60000).run();
+  await env.DB.prepare("DELETE FROM inbox WHERE created < ?").bind(now - INBOX_DAYS * 86400000).run();
 }
 
 // ---------- mapa en vivo ----------
@@ -442,4 +526,89 @@ h1{color:#0b1f3a}h2{color:#1a56db;margin-top:28px}.box{background:#fff;border-ra
 <p>Si cambiamos esta política, publicaremos la nueva versión en esta misma dirección.</p>
 </div></body></html>`;
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+}
+
+// ---------- Círculo: avisos a tutores que usan la app ----------
+function levelOf(text) {
+  const t = String(text || "");
+  if (/🚨|EMERGENCIA|SOS|ALERTA/i.test(t)) return "alert";
+  if (/⚠|desvi|no lleg|dejó de reportar/i.test(t)) return "warn";
+  if (/✅|lleg[óo]|termin/i.test(t)) return "ok";
+  return "info";
+}
+
+async function notifyApp(env, userDevice, userName, text, lat, lng) {
+  const rows = await env.DB.prepare("SELECT tutor_device FROM pairs WHERE user_device = ?").bind(userDevice).all();
+  const tutors = (rows.results || []).map((r) => r.tutor_device);
+  if (!tutors.length) return 0;
+  const level = levelOf(text), now = Date.now(), name = userName || "Tu contacto";
+  for (const t of tutors) {
+    await env.DB.prepare("INSERT INTO inbox (tutor_device, user_device, user_name, level, text, lat, lng, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(t, userDevice, name, level, String(text).slice(0, 3500), lat ?? null, lng ?? null, now).run();
+  }
+  const title = level === "alert" ? `🚨 ${name}: ALERTA` : level === "warn" ? `⚠ ${name}` : `${name} · RutaSegura`;
+  const short = String(text).split("\n")[0].replace(/^RutaSegura:\s*/i, "").slice(0, 180);
+  await pushTo(env, tutors, title, short, { kind: "alert", level, user: userDevice });
+  return tutors.length;
+}
+
+// ---------- Firebase Cloud Messaging (opcional: secreto FCM_SERVICE_ACCOUNT) ----------
+let fcmToken = null, fcmExp = 0, fcmSa = null;
+function fcmEnabled(env) { return !!env.FCM_SERVICE_ACCOUNT; }
+
+function b64url(buf) {
+  const s = typeof buf === "string" ? btoa(buf) : btoa(String.fromCharCode(...new Uint8Array(buf)));
+  return s.replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+async function fcmAccess(env) {
+  if (fcmToken && Date.now() < fcmExp - 60000) return fcmToken;
+  fcmSa = fcmSa || JSON.parse(env.FCM_SERVICE_ACCOUNT);
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claim = b64url(JSON.stringify({
+    iss: fcmSa.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
+  }));
+  const pem = fcmSa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(head + "." + claim));
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: head + "." + claim + "." + b64url(sig) }),
+  });
+  const j = await r.json();
+  if (!j.access_token) throw new Error("FCM sin token");
+  fcmToken = j.access_token;
+  fcmExp = Date.now() + (j.expires_in || 3600) * 1000;
+  return fcmToken;
+}
+
+async function pushTo(env, devices, title, text, data) {
+  if (!fcmEnabled(env) || !devices.length) return 0;
+  let n = 0;
+  try {
+    const at = await fcmAccess(env);
+    for (const dev of devices) {
+      const row = await env.DB.prepare("SELECT token FROM push WHERE device = ?").bind(dev).first();
+      if (!row) continue;
+      const msg = {
+        message: {
+          token: row.token,
+          data: Object.fromEntries(Object.entries({ ...data, title, text }).map(([k, v]) => [k, String(v ?? "")])),
+          android: { priority: "HIGH", ttl: "3600s" },
+        },
+      };
+      const r = await fetch(`https://fcm.googleapis.com/v1/projects/${fcmSa.project_id}/messages:send`, {
+        method: "POST",
+        headers: { authorization: "Bearer " + at, "content-type": "application/json" },
+        body: JSON.stringify(msg),
+      });
+      if (r.ok) n++;
+      else if (r.status === 404 || r.status === 400) await env.DB.prepare("DELETE FROM push WHERE device = ?").bind(dev).run();
+    }
+  } catch (e) { /* sin FCM: el tutor igual recibe el aviso al consultar */ }
+  return n;
 }

@@ -33,6 +33,7 @@ jobs:
           TWILIO_TOKEN: ${{ secrets.TWILIO_TOKEN }}
           TWILIO_FROM: ${{ secrets.TWILIO_FROM }}
           CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
         run: bash server/deploy.sh 2>&1 | tee server.log; exit ${PIPESTATUS[0]}
       - name: Guardar el log del servidor (rama server-log)
         if: always()
@@ -107,6 +108,11 @@ jobs:
 
       - name: Compilar APK
         shell: bash
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
         run: |
           set -o pipefail
           # APK libre (GitHub, testers: no exige suscripción)
